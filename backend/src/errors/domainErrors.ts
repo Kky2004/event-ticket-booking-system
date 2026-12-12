@@ -98,3 +98,12 @@ export function invalidTicketsError(): BadRequestError {
   const message = `Tickets must be a whole number from 1 to ${String(MAX_TICKETS)}`;
   return new BadRequestError('INVALID_TICKETS', message, [{ path: 'tickets', message }]);
 }
+
+/**
+ * Not implemented yet (RED stub).
+ *
+ * @returns A placeholder error.
+ */
+export function insufficientSeatsError(): BadRequestError {
+  return new BadRequestError('NOT_IMPLEMENTED', 'Not implemented');
+}

@@ -238,3 +238,128 @@ describe('BookingService.book ticket count', () => {
     expect((await events.findById(event.id))?.seatsAvailable).toBe(0);
   });
 });
+
+describe('BookingService.book seats available', () => {
+  const NOT_ENOUGH_SEATS: readonly (readonly [string, number, number])[] = [
+    ['3 tickets with 2 seats left', 2, 3],
+    ['1 ticket on a sold-out event', 0, 1],
+    ['2147483647 tickets on a sold-out event', 0, MAX_TICKETS],
+  ];
+
+  describe.each(NOT_ENOUGH_SEATS)('%s', (_label, seatsAvailable, tickets) => {
+    it('rejects with a 400 INSUFFICIENT_SEATS error on tickets', async () => {
+      const { events, service } = setup();
+      const event = await events.create(eventData({ seatsAvailable }));
+
+      const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets });
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        code: 'INSUFFICIENT_SEATS',
+        message: 'Not enough seats available for this booking',
+        details: [{ path: 'tickets', message: 'Not enough seats available for this booking' }],
+      });
+    });
+
+    it('never says how many seats are left', async () => {
+      const { events, service } = setup();
+      const event = await events.create(eventData({ seatsAvailable }));
+
+      const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets });
+
+      expect(error).toBeInstanceOf(AppError);
+      const { message, details } = error as AppError;
+      expect(JSON.stringify({ message, details })).not.toMatch(/\d/);
+    });
+
+    it('never calls repository book', async () => {
+      const { events, bookings, service } = setup();
+      const event = await events.create(eventData({ seatsAvailable }));
+      const book = jest.spyOn(bookings, 'book');
+
+      await failedBook(service, { userId: USER_ID, eventId: event.id, tickets });
+
+      expect(book).not.toHaveBeenCalled();
+    });
+
+    it('stores no booking and leaves seats unchanged', async () => {
+      const { events, bookings, service } = setup();
+      const event = await events.create(eventData({ seatsAvailable }));
+
+      await failedBook(service, { userId: USER_ID, eventId: event.id, tickets });
+
+      expect(bookings.bookings).toHaveLength(0);
+      expect((await events.findById(event.id))?.seatsAvailable).toBe(seatsAvailable);
+    });
+  });
+
+  it('accepts booking exactly the seats left', async () => {
+    const { events, service } = setup();
+    const event = await events.create(eventData({ seatsAvailable: 3 }));
+
+    const booking = await service
+      .book({ userId: USER_ID, eventId: event.id, tickets: 3 })
+      .catch(() => undefined);
+
+    expect(booking?.tickets).toBe(3);
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(0);
+  });
+
+  it('checks the ticket format first: invalid tickets on a sold-out event -> INVALID_TICKETS', async () => {
+    const { events, service } = setup();
+    const event = await events.create(eventData({ seatsAvailable: 0 }));
+
+    const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 0 });
+
+    expect(error).toMatchObject({ statusCode: 400, code: 'INVALID_TICKETS' });
+  });
+
+  describe('when another booking takes the seats between the read and the write', () => {
+    /**
+     * Event with 10 seats. Right after the service reads it (10 seats: enough for 3), another
+     * user books 9 through the same atomic repository, so only 1 seat is left at write time.
+     */
+    async function setupLostRace() {
+      const context = setup();
+      const { events, bookings } = context;
+      const event = await events.create(eventData({ seatsAvailable: 10 }));
+      const readEvent = events.findById.bind(events);
+      jest.spyOn(events, 'findById').mockImplementationOnce(async (id) => {
+        const snapshot = await readEvent(id);
+        await bookings.book({
+          userId: 'other-user',
+          eventId: event.id,
+          tickets: 9,
+          totalPrice: new Prisma.Decimal('179.91'),
+          bookedAt: NOW,
+        });
+        return snapshot;
+      });
+      return { ...context, event };
+    }
+
+    it('rejects with the same 400 INSUFFICIENT_SEATS error from the repository', async () => {
+      const { event, service } = await setupLostRace();
+
+      const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 3 });
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        code: 'INSUFFICIENT_SEATS',
+        message: 'Not enough seats available for this booking',
+      });
+    });
+
+    it('stores only the other booking and leaves its 1 seat', async () => {
+      const { events, bookings, event, service } = await setupLostRace();
+
+      await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 3 });
+
+      expect(bookings.bookings).toHaveLength(1);
+      expect(bookings.bookings[0]?.userId).toBe('other-user');
+      expect((await events.findById(event.id))?.seatsAvailable).toBe(1);
+    });
+  });
+});
