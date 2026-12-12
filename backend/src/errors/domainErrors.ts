@@ -100,10 +100,13 @@ export function invalidTicketsError(): BadRequestError {
 }
 
 /**
- * Not implemented yet (RED stub).
+ * The error for booking more tickets than the event has seats left. Shared by the service
+ * check and the repository's atomic write, so losing a race responds identically. It never
+ * says how many seats are left.
  *
- * @returns A placeholder error.
+ * @returns A 400 BadRequestError with code INSUFFICIENT_SEATS and a detail on `tickets`.
  */
 export function insufficientSeatsError(): BadRequestError {
-  return new BadRequestError('NOT_IMPLEMENTED', 'Not implemented');
+  const message = 'Not enough seats available for this booking';
+  return new BadRequestError('INSUFFICIENT_SEATS', message, [{ path: 'tickets', message }]);
 }

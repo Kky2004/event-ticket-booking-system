@@ -1,4 +1,9 @@
-import { eventNotFoundError, invalidTicketsError, MAX_TICKETS } from '../errors/domainErrors';
+import {
+  eventNotFoundError,
+  insufficientSeatsError,
+  invalidTicketsError,
+  MAX_TICKETS,
+} from '../errors/domainErrors';
 import type { Booking } from '../generated/prisma/client';
 import type { Clock } from '../lib/clock';
 import type { BookingRepository } from '../repositories/booking.repository';
@@ -28,8 +33,9 @@ export class BookingService {
    * Books tickets for an event: stores a CONFIRMED booking and takes the seats from the event
    * in one atomic repository call. totalPrice is the event's current ticket price × tickets,
    * computed exactly with Prisma.Decimal; bookedAt is the injected Clock's now.
-   * The ticket count is checked first, before the event lookup, so an invalid count for an
-   * unknown event gets the 400. (Seats left: cycle 34; past and unknown events: cycle 35.)
+   * Checks run in this order: ticket count, event lookup, seats left. The repository's
+   * atomic write checks the seats again, so a booking that loses a race for the last seats
+   * gets the same INSUFFICIENT_SEATS error. (Past and unknown events: cycle 35.)
    *
    * @param input - Who books, which event, and how many tickets. tickets is checked at run
    *   time too, since it may come from untyped JSON.
@@ -37,6 +43,8 @@ export class BookingService {
    * @throws {BadRequestError} INVALID_TICKETS unless tickets is a whole number from 1 to
    *   MAX_TICKETS; nothing is stored and no seats change.
    * @throws {NotFoundError} NOT_FOUND if no event has that id.
+   * @throws {BadRequestError} INSUFFICIENT_SEATS if tickets is more than the seats left, when
+   *   read or at write time; nothing is stored and no seats change.
    */
   async book(input: BookTicketsInput): Promise<Booking> {
     if (!isValidTicketCount(input.tickets)) {
@@ -45,6 +53,9 @@ export class BookingService {
     const event = await this.events.findById(input.eventId);
     if (event === null) {
       throw eventNotFoundError();
+    }
+    if (input.tickets > event.seatsAvailable) {
+      throw insufficientSeatsError();
     }
     return this.bookings.book({
       ...input,
