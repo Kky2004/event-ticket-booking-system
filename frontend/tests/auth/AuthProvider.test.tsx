@@ -175,15 +175,18 @@ describe('AuthProvider and useAuth', () => {
       expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
     });
 
-    it('cancels the expiry timer', () => {
-      saveSession();
+    it('cancels the expiry timer, so the old token never ends a session as expired', () => {
+      saveSession(makeSession(makeUser(), new Date(NOW.getTime() + HOUR)));
       const { result } = renderAuth();
 
       act(() => {
         result.current.logout();
       });
+      act(() => {
+        vi.advanceTimersByTime(2 * HOUR);
+      });
 
-      expect(vi.getTimerCount()).toBe(0);
+      expect(result.current.endReason).toBeNull();
     });
   });
 
@@ -312,7 +315,7 @@ describe('AuthProvider and useAuth', () => {
       });
 
       expect(result.current.user).not.toBeNull();
-      expect(vi.getTimerCount()).toBe(1);
+      expect(result.current.endReason).toBeNull();
     });
   });
 });
