@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import type { Event } from '../generated/prisma/client';
 import type { CreateEventInput, EventService, UpdateEventInput } from '../services/event.service';
+import type { SearchEventsQuery } from '../validators/event.schemas';
 
 /** HTTP handlers for events. */
 export interface EventController {
@@ -26,7 +27,8 @@ export function toEventResponse(event: Event): EventResponse {
 
 /**
  * Creates the event controller. Request bodies have already been checked (and parsed)
- * by the validate(...) middleware in the router.
+ * by the validate(...) middleware in the router, and the search query by validateQuery(...),
+ * which leaves it in `res.locals.query`.
  *
  * @param eventService - Event management use cases.
  * @returns Express handlers for the event routes.
@@ -42,7 +44,7 @@ export function createEventController(eventService: EventService): EventControll
       res.status(200).json({ events: events.map(toEventResponse) });
     },
     search: async (_req, res) => {
-      const events = await eventService.search({});
+      const events = await eventService.search(res.locals.query as SearchEventsQuery);
       res.status(200).json({ events: events.map(toEventResponse) });
     },
     update: async (req, res) => {

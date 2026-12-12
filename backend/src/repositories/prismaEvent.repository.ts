@@ -102,10 +102,26 @@ function toDomainWriteError(error: unknown): unknown {
 }
 
 /**
- * Turns search filters into Prisma where-conditions, one per filter given; they are combined
- * with AND by the caller. No filters exist yet, so this returns none; each search cycle adds
- * the condition for its filter here.
+ * Turns search filters into Prisma where-conditions, one per filter given; the caller combines
+ * them with AND. name and venue become case-insensitive "contains" conditions on escaped text.
  */
-function toFilterConditions(_filters: EventSearchFilters): Prisma.EventWhereInput[] {
-  return [];
+function toFilterConditions(filters: EventSearchFilters): Prisma.EventWhereInput[] {
+  const conditions: Prisma.EventWhereInput[] = [];
+  if (filters.name !== undefined) {
+    conditions.push({ name: { contains: escapeLikePattern(filters.name), mode: 'insensitive' } });
+  }
+  if (filters.venue !== undefined) {
+    conditions.push({ venue: { contains: escapeLikePattern(filters.venue), mode: 'insensitive' } });
+  }
+  return conditions;
+}
+
+/**
+ * Escapes text for a Prisma `contains` filter so it matches literally. Prisma 7.10.1 passes
+ * the text into an (I)LIKE pattern unescaped (confirmed in a real run): `%` and `_` act as
+ * wildcards and `\` is PostgreSQL's default LIKE escape character. Each of the three is
+ * prefixed with `\` in a single pass, so the added backslashes are not escaped again.
+ */
+function escapeLikePattern(text: string): string {
+  return text.replace(/[\\%_]/g, (character) => `\\${character}`);
 }

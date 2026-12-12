@@ -42,6 +42,27 @@ export function validateParams(schema: ZodType): RequestHandler {
   };
 }
 
+/**
+ * Creates middleware that parses `req.query` with a zod schema. On success the parsed (and
+ * possibly transformed) value is stored in `res.locals.query`, since Express 5 does not allow
+ * replacing `req.query`; on failure it forwards a 400 VALIDATION_ERROR (same details format
+ * as validate).
+ *
+ * @param schema - The zod schema the query string must satisfy.
+ * @returns An Express middleware.
+ */
+export function validateQuery(schema: ZodType): RequestHandler {
+  return (req, res, next) => {
+    const result = schema.safeParse(req.query);
+    if (!result.success) {
+      next(new ValidationError(toErrorDetails(result.error)));
+      return;
+    }
+    res.locals.query = result.data;
+    next();
+  };
+}
+
 /** Keeps only path and message from each issue, so submitted values are never echoed. */
 function toErrorDetails(error: ZodError): ErrorDetail[] {
   return error.issues.map((issue) => ({

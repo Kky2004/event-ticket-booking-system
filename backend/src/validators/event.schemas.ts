@@ -96,3 +96,37 @@ export const updateEventSchema = z
 export const eventIdParamsSchema = z.object({
   id: z.uuid({ error: 'Event id must be a valid UUID' }),
 });
+
+/** Longest accepted search text (after trimming), in characters. */
+export const SEARCH_TEXT_MAX_LENGTH = 200;
+
+/**
+ * A search-text query parameter: a single value, trimmed, 1 to SEARCH_TEXT_MAX_LENGTH
+ * characters. A repeated parameter (`?name=a&name=b`) arrives as an array and is rejected.
+ *
+ * @param label - Human-readable parameter name, e.g. `Name`.
+ * @returns A zod schema producing the trimmed string.
+ */
+function searchText(label: string) {
+  return z
+    .string({
+      error: (issue) =>
+        Array.isArray(issue.input)
+          ? `${label} must be given only once`
+          : `${label} must be a string`,
+    })
+    .trim()
+    .min(1, { error: `${label} must not be empty` })
+    .max(SEARCH_TEXT_MAX_LENGTH, {
+      error: `${label} must be at most ${String(SEARCH_TEXT_MAX_LENGTH)} characters`,
+    });
+}
+
+/** Query string of GET /api/events/search; unknown parameters are dropped. */
+export const searchEventsQuerySchema = z.object({
+  name: searchText('Name').optional(),
+  venue: searchText('Venue').optional(),
+});
+
+/** The parsed search query, as validateQuery stores it in `res.locals.query`. */
+export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;

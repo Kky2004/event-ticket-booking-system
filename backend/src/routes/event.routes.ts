@@ -2,17 +2,19 @@ import { Router } from 'express';
 import type { RequestHandler } from 'express';
 import type { EventController } from '../controllers/event.controller';
 import { requireAdmin } from '../middleware/requireAdmin';
-import { validate, validateParams } from '../middleware/validate';
+import { validate, validateParams, validateQuery } from '../middleware/validate';
 import {
   createEventSchema,
   eventIdParamsSchema,
+  searchEventsQuerySchema,
   updateEventSchema,
 } from '../validators/event.schemas';
 
 /**
  * Creates the events router: `POST /`, `PUT /:id` and `DELETE /:id` for admins, `GET /` and
  * `GET /search` for any authenticated user. PUT checks the id format before the body.
- * `/search` is registered before every `/:id` route so it is never taken for an event id.
+ * `/search` is registered before every `/:id` route so it is never taken for an event id, and
+ * validates its query string after authentication.
  * Guards are mounted per route, not router-wide: admin-only routes use authenticate then
  * requireAdmin, while read routes use authenticate only. Guards run before id and body
  * validation and before any lookup, so unauthenticated or non-admin callers get 401/403
@@ -29,7 +31,7 @@ export function createEventRouter(
   const router = Router();
   router.post('/', authenticate, requireAdmin, validate(createEventSchema), controller.create);
   router.get('/', authenticate, controller.listUpcoming);
-  router.get('/search', authenticate, controller.search);
+  router.get('/search', authenticate, validateQuery(searchEventsQuerySchema), controller.search);
   router.put(
     '/:id',
     authenticate,
