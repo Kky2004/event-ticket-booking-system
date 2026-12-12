@@ -603,10 +603,18 @@ Ran all test suites.
 - Admin endpoints to manage users and roles (today admins only come from the seed).
 - Structured request logging and a request id in error responses.
 - An OpenAPI description of the API.
+- **CORS**: the API sends no CORS headers, so a browser page on another origin cannot call it. The frontend's Vite dev server proxies `/api` to the backend, so development works on one origin; serving the frontend from a different origin later needs the `cors` middleware with an allowlist from an environment variable.
+- **Admin view of past events**: `GET /api/events` and search return upcoming events only, and there is no admin "all events" list, so admins cannot see, edit or delete events that have already started from the UI (nor clean up past events whose bookings block deletion).
 
 ## Frontend
 
-TODO: frontend (React + TypeScript + Vite + Tailwind) setup, run and test instructions.
+Work in progress (React + TypeScript + Vite + Tailwind CSS in `frontend/`, built test-first; see the "Frontend plan" in `PLAN.md`). Full setup, run and test instructions come with the last frontend cycle. Commands so far, in `frontend/`:
+
+```powershell
+npm install
+npm run dev     # http://localhost:5173; /api is proxied to the backend on http://localhost:3000
+npm test
+```
 
 ## Screenshots
 

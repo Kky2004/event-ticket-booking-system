@@ -51,6 +51,19 @@
 - Booking and cancellation run in a Prisma transaction so seat counts stay consistent
 - Admin-only endpoints return 403 for normal users, 401 without a token
 
+## Frontend commands (run in frontend/, PowerShell)
+- npm install
+- npm run dev              # http://localhost:5173, proxies /api to http://localhost:3000 (start the backend first)
+- npm test                 # Vitest, run once
+- npm run test:watch
+- npm test -- --coverage
+- npm run typecheck
+- npm run lint
+- npm run format:check
+- npm run build            # type-check + production build to dist/
+- npm run preview
+- Frontend cycles: RED + GREEN commit per cycle, stop for approval at the end of each group (F1, F2, ...); see PLAN.md "Frontend plan".
+
 ## Frontend requirements
 - Register/login forms, upcoming events dashboard, search & filter
 - "Book" button with ticket count; disabled if sold out or event has started

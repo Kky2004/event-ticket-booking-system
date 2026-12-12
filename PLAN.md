@@ -212,3 +212,183 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 
 ## Prerequisites from you
 - A local PostgreSQL with two databases (e.g. `ticketing_dev`, `ticketing_test`) and their URLs for `.env` / `.env.test`.
+
+---
+
+# Frontend plan
+
+### Context
+The backend (cycles 0.1–48) is done, tested and documented; `README.md` has a `## Frontend` TODO and there is no `frontend/` folder yet. This plan fixes the frontend folder layout, how the app talks to the API (token, errors, 401), routing with user/admin guards, and an ordered list of small RED → GREEN (→ REFACTOR) cycles, run exactly like the backend: `test:` commit (failing test shown), `feat:` commit, optional `refactor:`, **stop for approval at the end of each group** (see revisions), CLAUDE.md commit trailer.
+
+### Revisions agreed with user
+- Visual design is fixed in F0.1 as Tailwind v4 theme tokens (see "Visual design tokens"); cycle 39 only tunes it.
+- Keep a `test:` (RED) and `feat:` (GREEN) commit per cycle, but **stop for approval only at the end of each group** (F0, F1, F2, …). Tiny cycles are merged into one pair (merges marked below).
+- Pin exact versions that were published **at least two weeks ago** (checked with `npm view <pkg> time`), no RC/beta/alpha; run `npm audit` after install and report the result.
+- Final step F8.41: the user saves screenshots in `docs/screenshots/`; README references them.
+- F0.2 also records the CORS and admin-past-events gaps in `PLAN.md` and the README.
+- Same rules as backend: commits with `git commit --cleanup=verbatim` and the CLAUDE.md trailer; no test changes in a GREEN commit; every RED report says which of the new tests already pass (and why).
+
+### Visual design tokens (F0.1, in `src/index.css` `@theme`)
+- **Palette:** `ink` (slate-based neutrals 50–950) for text/surfaces; `brand` deep indigo-violet (`brand-600 #4F46E5`, hover `700`) for primary actions and links; `accent` warm amber (`#F59E0B`) for "Only N left" and highlights; `success` emerald, `danger` rose, `warning` amber for alerts/status badges. Category colours: CONCERT violet, CONFERENCE sky, SPORTS emerald, THEATRE rose (badge + thin card top stripe). Page background `ink-50`, surfaces white.
+- **Type pairing:** display **Bricolage Grotesque** (headings, event names, prices) + body **Inter** (UI text), both self-hosted variable fonts via `@fontsource-variable/*` (no external CDN). Scale: `text-sm` UI, `text-base` body, `text-xl`/`text-3xl` headings, tabular numerals for prices/seats.
+- **Spacing/radius:** Tailwind 4 px scale; page `max-w-6xl mx-auto px-4 sm:px-6`, sections `gap-6`, cards `p-5`, radius `rounded-2xl` cards / `rounded-xl` buttons & inputs.
+- **Cards:** white, `border border-ink-200`, `shadow-sm`, hover `shadow-md -translate-y-0.5` (motion-safe only), category stripe on top, price bottom-left, Book button bottom-right.
+- **Buttons:** variants primary (filled brand), secondary (white + border), ghost, danger (rose); sizes `sm`/`md` (`h-10 px-4 font-semibold`); `focus-visible:ring-2 ring-brand-500 ring-offset-2`; disabled `opacity-50 cursor-not-allowed`. Inputs `h-10`, same ring, error state rose border + message.
+
+### Key design decisions
+- **Stack (pinned exact, `--save-exact`, newest stable version that is ≥ 2 weeks old — checked with `npm view`, no RCs; `npm audit` after install; installed in F0.1: React 19.3.1, react-router-dom 7.18.7, axios 1.21.1, Vite 8.4.0, TypeScript 6.0.3, Tailwind 4.3.5, Vitest 5.1.2, jsdom 29.1.1 — jsdom 30+ needs Node 24.15+):** React + React DOM, Vite + `@vitejs/plugin-react`, TypeScript (strict, `noUncheckedIndexedAccess`, no `any`), `react-router-dom`, axios, Tailwind CSS v4 via `@tailwindcss/vite`, Vitest + jsdom + `@testing-library/react` + `@testing-library/user-event` + `@testing-library/jest-dom`, ESLint (typescript-eslint, react-hooks) + Prettier. If a setup step fails, consult the official docs — no guessing.
+- **Dev wiring: Vite proxy** `/api → http://localhost:3000`. The browser sees one origin (`localhost:5173`), so the missing CORS on the backend does not block development (gap #1 below). `VITE_API_BASE_URL` defaults to `/api`.
+- **Dependency inversion like the backend:** `createHttpClient()` builds one axios instance; `authApi`, `eventsApi`, `bookingsApi` are created from it and bundled into an `Api` object provided through `ApiProvider` (React context). Components only call `useApi()`. Component tests render with a hand-written **fake `Api`** (`tests/helpers/fakeApi.ts`, `vi.fn()` per method) — no network, no extra mocking library. The API modules themselves are tested with a **custom axios `adapter`** function that records the request and returns a canned response (no extra dependency).
+- **Typed API layer:** `src/api/types.ts` mirrors the backend shapes: `User {id,email,name,role,createdAt}`, `Event {id,eventCode,name,venue,category,dateTime,ticketPrice:number,seatsAvailable,createdAt,updatedAt}`, `Booking`, `MyBooking` (with `event` summary), `Category`, `Role`, `BookingStatus`. API functions unwrap the envelopes (`{ event }`, `{ events }`, `{ booking }`, `{ bookings }`, `{ token, user }`).
+- **Errors:** every failure becomes an `ApiError { status, code, message, details: {path,message}[] }` via `toApiError()` — backend body when present, else `NETWORK_ERROR` ("Cannot reach the server") or `UNKNOWN_ERROR`. Forms map `details[].path` to field errors (`fieldErrorsFrom(apiError)`), and known codes to friendly placement: `EVENT_CODE_TAKEN` → eventCode field, `EMAIL_TAKEN` → email field, `INSUFFICIENT_SEATS` / `EVENT_ALREADY_STARTED` / `INVALID_TICKETS` → booking dialog, `EVENT_HAS_BOOKINGS` → delete dialog, etc. Never show raw stack/HTML.
+- **Token handling:**
+  - On login store `{ token, user }` in `localStorage` under `etb.session` (`tokenStorage.ts`: `save/load/clear`). Survives reloads; JWT lifetime is 1 h. (Trade-off: readable by XSS; React escapes output and we never use `dangerouslySetInnerHTML`. Documented in README.)
+  - `load()` decodes the JWT payload (base64url, no library, no signature check — the server verifies) and discards the session if it is malformed or `exp` is past.
+  - Axios request interceptor adds `Authorization: Bearer <token>` when a session exists.
+  - `AuthProvider` also schedules a logout at `exp` so an idle tab does not keep showing protected pages.
+  - The stored `role` only decides what the UI *shows*; the backend enforces access (401/403).
+- **On 401:** a response interceptor, for any 401 **except `POST /auth/login`** (where 401 means `INVALID_CREDENTIALS`), clears the session and calls `onUnauthorized()`. `AuthProvider` sets the user to `null`, and the guards redirect to `/login` with `state = { from: currentLocation, reason: 'expired' }`; the login page shows "Your session has expired, please log in again" and returns the user to `from` after login. The failed request still rejects, so callers stop their spinner. **On 403** (e.g. role changed server-side): show the error message, no logout.
+- **Time:** "started" = `dateTime <= now`, "upcoming" = `dateTime > now` (same as backend). Pure helpers take `now: Date`; components use `useNow()` (re-renders every 30 s) so a card flips to "Started" without reload. Tests use `vi.setSystemTime`.
+- **Money:** prices arrive as numbers with ≤ 2 decimals; totals are computed in integer cents (`Math.round(price*100) * tickets / 100`) so 19.99 × 3 shows 59.97. Display with `Intl.NumberFormat` and one `CURRENCY` constant (assumption: **INR**, change in one place).
+- **Dates:** shown with `Intl.DateTimeFormat` in the user's local zone. Admin `datetime-local` input → `new Date(value).toISOString()` (backend requires an offset; `Z` qualifies). Search date range uses `<input type="date">`: `from` = local start of that day, `to` = local end of that day, both sent as ISO.
+- **Search:** filter values live in the URL (`useSearchParams`) so a search is shareable and survives reload. The dashboard always calls `GET /api/events/search` (no filters = upcoming list). Client-side checks mirror the backend (price `^\d+(\.\d{1,2})?$`, `min ≤ max`, `from ≤ to`, text ≤ 200); server `VALIDATION_ERROR` details are still shown per field. Empty fields are omitted from the query.
+- **After book / cancel / add seats** the affected list is refetched (responses don't carry the updated seat count — gap #8).
+- **Register** returns no token, so the register page calls `register` then `login` with the same credentials and lands on `/events`.
+- **Admin edit** is a modal on the admin page pre-filled from the list row (there is no `GET /api/events/:id`); `PUT` sends **only changed fields** (seats are not editable there — that is Add seats).
+- **UI:** small in-house components (`Button`, `TextField`, `SelectField`, `Modal` with focus trap + Esc, `Alert`, `Badge`, `Spinner`, `EmptyState`, toast). Mobile-first Tailwind: 1-col cards on phones → 2/3-col grid; collapsible nav; filters collapse into a "Filters" panel on small screens. Accessible labels so tests query by role/label (`getByRole('button', { name: /book/i })`).
+
+### Folder structure (frontend/)
+```
+frontend/
+  package.json  vite.config.ts (react, tailwind, /api proxy, vitest jsdom config)
+  tsconfig.json  tsconfig.app.json  tsconfig.node.json  eslint.config.js  .prettierrc
+  index.html  .env.example (VITE_API_BASE_URL=/api)
+  src/
+    main.tsx                     # createRoot, providers, BrowserRouter
+    App.tsx                      # <AppRoutes/> route table
+    index.css                    # @import "tailwindcss"; theme tokens
+    api/  httpClient.ts  apiError.ts  types.ts  authApi.ts  eventsApi.ts  bookingsApi.ts  ApiContext.tsx
+    auth/ tokenStorage.ts  jwt.ts  AuthContext.tsx  RequireAuth.tsx  RequireAdmin.tsx
+    lib/  money.ts  dates.ts  eventRules.ts (isSoldOut, hasStarted, bookBlockReason)
+          bookingRules.ts (canCancel)  searchQuery.ts (filters <-> URL <-> API query)
+          useNow.ts  fieldErrors.ts
+    components/
+      ui/        Button Modal TextField SelectField Alert Badge Spinner EmptyState Toast
+      layout/    AppLayout NavBar
+      events/    EventCard EventGrid SearchFilters BookTicketsDialog
+      bookings/  BookingCard CancelBookingDialog
+      admin/     EventForm EventFormDialog AddSeatsDialog DeleteEventDialog AdminEventTable
+    pages/  LoginPage RegisterPage EventsPage MyBookingsPage AdminEventsPage ForbiddenPage NotFoundPage
+  tests/                         # mirrors src/
+    setup.ts                     # jest-dom matchers, cleanup, localStorage reset
+    helpers/ fakeApi.ts  renderWithProviders.tsx (MemoryRouter + ApiProvider + AuthProvider)
+             factories.ts (makeEvent, makeBooking, makeUser, makeToken(exp))  fakeAdapter.ts
+    api/ auth/ lib/ components/ pages/ App.test.tsx
+```
+
+### Routing
+| Path | Guard | Page |
+|---|---|---|
+| `/login`, `/register` | public; logged-in user → redirect `/events` | Login / Register |
+| `/` | — | redirect `/events` |
+| `/events` | `RequireAuth` | Events dashboard + search + Book |
+| `/bookings` | `RequireAuth` | My Bookings |
+| `/admin/events` | `RequireAuth` + `RequireAdmin` | Admin events (add / edit / delete / add seats) |
+| `*` | — | Not found |
+
+`RequireAuth`: no session → `<Navigate to="/login" state={{ from }} replace/>`. `RequireAdmin`: USER → `ForbiddenPage` (403 message + link to events), no redirect loop. The "Admin" nav link renders only for ADMIN. Layout routes: guarded pages share `AppLayout` (NavBar with user name, role badge, Logout).
+
+### TDD cycles (each = `test:` RED → `feat:` GREEN → optional `refactor:`; stop for approval at the end of each group)
+Merged pairs (one RED + one GREEN): 2+3 (event & booking rules), 9+10+11 (API modules), 16+17 (route guards), 22+23 (filter errors & URL restore).
+**F0. Setup** (`chore:` / `docs:`, no behaviour)
+- F0.1 Scaffold `frontend/` (Vite React-TS template trimmed), pinned deps, strict tsconfig, ESLint/Prettier, Tailwind v4, Vitest + RTL + jsdom + `tests/setup.ts`, `/api` proxy, scripts (`dev`, `build`, `preview`, `test`, `test:watch`, `typecheck`, `lint`, `format`, `format:check`); one smoke test that `App` renders. Root `.gitignore` covers `frontend/node_modules`, `dist`, `coverage`, `.env`.
+- F0.1 also sets the design tokens above and fonts; report chosen versions, their publish dates and `npm audit` output.
+- F0.2 `docs:` add frontend commands to CLAUDE.md; append this plan to `PLAN.md` as "Frontend plan"; add the CORS and admin-past-events notes to `PLAN.md` and to the README ("Future improvements" / "Frontend").
+
+**F1. Pure helpers** (unit)
+1. `money`: `totalPrice(19.99, 3) === 59.97`; `formatPrice` uses `CURRENCY`.
+2. `eventRules`: `isSoldOut` (0 seats), `hasStarted` (`<= now`, boundary one second before/at start), `bookBlockReason` → `'SOLD_OUT' | 'STARTED' | null` (started wins).
+3. `bookingRules.canCancel`: only CONFIRMED and event `dateTime > now`.
+4. `searchQuery`: filters ↔ URL params ↔ API query (omit empty, trim text, dates → local start/end of day ISO); `validateFilters` returns field errors for bad price format, `min > max`, `from > to`.
+
+**F2. API client and session**
+5. `toApiError`: backend error body → ApiError with details; no response → `NETWORK_ERROR`; non-JSON → `UNKNOWN_ERROR`.
+6. `jwt.readExpiry` + `tokenStorage`: save/load/clear; corrupt JSON, malformed token or past `exp` → `null` and storage cleared.
+7. `httpClient`: adds `Bearer` only when a session exists; rejects with `ApiError`.
+8. `httpClient` 401 handling: clears session + calls `onUnauthorized` for protected calls; **not** for `POST /auth/login`.
+9. `authApi`: `register`, `login` (method, URL, body, unwrapped result).
+10. `eventsApi`: `search(query)`, `create`, `update(id, changes)`, `remove`, `addSeats`.
+11. `bookingsApi`: `book(eventId, tickets)`, `listMine`, `cancel(id)`.
+
+**F3. Auth UI**
+12. `AuthProvider`: `login` saves session and exposes `user`; `logout` clears; restores a valid stored session; `onUnauthorized` and expiry timer log out.
+13. `LoginPage`: labelled fields, client checks (email format, password required), submit → `login` → navigate to `from` or `/events`; button disabled while submitting.
+14. `LoginPage`: shows `INVALID_CREDENTIALS` / network errors; shows "session expired" notice when `state.reason === 'expired'`.
+15. `RegisterPage`: client checks mirror backend (name 1–100, email, password 8+ chars / ≤ 72 bytes); success → register then login → `/events`; `EMAIL_TAKEN` on the email field; link to login.
+16. `RequireAuth` redirect with `from`; public pages redirect a logged-in user.
+17. `RequireAdmin`: USER sees Forbidden page; ADMIN sees content.
+18. `AppLayout`/`NavBar`: user name, Admin link only for ADMIN, Logout → `/login`; mobile menu toggle.
+
+**F4. Events dashboard**
+19. `EventCard`: name, venue, category badge, formatted date, price, seats left ("Only N left" under 10).
+20. `EventsPage`: loads via `search({})`; loading, empty ("No upcoming events"), and error (with Retry) states; grid of cards.
+21. `SearchFilters`: name, venue, category select, from/to dates, min/max price; Search submits, updates URL and calls `search` with the query; Reset clears.
+22. `SearchFilters`: client field errors block the request; server `VALIDATION_ERROR` details shown on the matching fields.
+23. URL → filters on first load (reload keeps the search).
+
+**F5. Booking**
+24. Book button: disabled with "Sold out" at 0 seats, "Event started" when started (incl. flipping via `useNow`), enabled otherwise.
+25. `BookTicketsDialog`: opens from Book; count picker (− / number / +) bounded 1..seatsAvailable; whole numbers only; live total; Confirm disabled when invalid.
+26. Confirm → `book(eventId, n)` → success toast, dialog closes, events refetched; Confirm disabled while pending (no double booking).
+27. Server errors (`INSUFFICIENT_SEATS`, `EVENT_ALREADY_STARTED`, `INVALID_TICKETS`, `NOT_FOUND`) shown in the dialog, list refetched.
+
+**F6. My Bookings**
+28. `MyBookingsPage`: loads `listMine`; card per booking (event name, venue, date, tickets, total, booked at, status badge); empty state with link to events; error state.
+29. Cancel shown only when `canCancel`; cancelled/started bookings show why not.
+30. Cancel → confirm dialog → `cancel(id)` → row shows CANCELLED + toast; `BOOKING_ALREADY_CANCELLED` / `EVENT_ALREADY_STARTED` / `NOT_BOOKING_OWNER` shown, list refetched.
+
+**F7. Admin**
+31. `AdminEventsPage`: table (cards on mobile) of upcoming events with Edit / Add seats / Delete actions and "New event" button.
+32. `EventForm` create: fields + client checks (required, code ≤ 50, price format ≤ 2 dp and < 100,000,000, seats whole 0..2147483647, future date); submit → `create`, dialog closes, list refreshed.
+33. Create errors: `EVENT_CODE_TAKEN` on eventCode; `VALIDATION_ERROR` details mapped to fields; other errors in an Alert.
+34. Edit: pre-filled from the row; sends only changed fields; no change → Save disabled; `EVENT_CODE_TAKEN` on eventCode; 404 → message + refresh.
+35. Delete: confirm dialog naming the event; 204 → row removed + toast; `EVENT_HAS_BOOKINGS` shown in the dialog.
+36. `AddSeatsDialog`: whole number ≥ 1; submit → `addSeats` → row shows new count; `INVALID_SEATS` / `SEATS_LIMIT_EXCEEDED` shown.
+
+**F8. Wiring and wrap-up**
+37. `App` route table (MemoryRouter + fake Api): `/` → `/events`; unknown → Not found; login → dashboard → My Bookings flow.
+38. Global 401 during a page action → redirected to `/login` with "session expired", then back to the original page after login.
+39. Refactor/polish (`refactor:` only, tests green): shared UI components, responsive breakpoints, focus management in modals, loading skeletons.
+40. Coverage pass (`npm test -- --coverage`, target ≥ 90 % lines on `api/`, `auth/`, `lib/`), JSDoc on exported functions/components, README `## Frontend` section (setup, run with backend, tests, coverage report, token-storage note).
+41. Screenshots: the user saves them in `docs/screenshots/` (names agreed then, e.g. `login.png`, `events.png`, `book-dialog.png`, `my-bookings.png`, `admin.png`, `mobile.png`); a `docs:` commit references them in README `## Screenshots`.
+
+### CLAUDE.md addition (F0.2)
+```
+## Frontend commands (run in frontend/, PowerShell)
+- npm install
+- npm run dev            # http://localhost:5173, proxies /api to http://localhost:3000 (start backend first)
+- npm test               # Vitest run once
+- npm run test:watch
+- npm test -- --coverage
+- npm run typecheck
+- npm run lint
+- npm run build          # type-check + production build to dist/
+- npm run preview
+```
+
+### Backend gaps found (not fixed now)
+1. **No CORS.** A browser on `:5173` calling `:3000` directly is blocked. Not needed in dev with the Vite proxy; needed if the frontend is ever served from another origin (add `cors` with an env allowlist).
+2. **`GET /api/events` is upcoming-only and there is no admin "all events" list**, so admins cannot see, edit or delete past/started events (or ones whose bookings block delete) from the UI.
+3. **No `GET /api/auth/me`.** The client trusts the user stored at login; a role or name change shows only after re-login, and a revoked user keeps a valid token until `exp`.
+4. **Register returns no token**, so the UI makes two calls (register + login).
+5. **No refresh token**; with `JWT_EXPIRES_IN=1h` users are logged out every hour mid-session.
+6. **No pagination** on list, search or `/bookings/me`.
+7. **No `GET /api/events/:id`**; the edit form relies on list data (stale if another admin edited).
+8. **Book/cancel responses don't include the event's new seat count**, so the UI refetches.
+9. **No rate limiting** on `/api/auth/login` / register (brute-force risk).
+10. `/bookings/me` event summary has no `ticketPrice`/`seatsAvailable` (fine for now; noted for a "book again" feature).
+
+### Verification
+- Each cycle: `npm test` in `frontend/` shows the new test failing (RED), then all green (GREEN); `npm run typecheck` and `npm run lint` clean before each `feat:`/`refactor:` commit.
+- Final: `npm test -- --coverage`, `npm run build` succeeds; backend `npm test` still green (untouched).
+- Manual end-to-end: backend `npm run dev` (+ `npm run db:seed`), frontend `npm run dev`, then in the browser pane at `http://localhost:5173`: register → book (sold-out/started disabled) → My Bookings → cancel; log in as the seeded admin → add / edit / duplicate code (409) / add seats / delete; delete `etb.session` token → next action redirects to login with "session expired"; check phone width (375 px) layout.
