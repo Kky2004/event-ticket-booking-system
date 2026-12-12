@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../api/apiContext';
 import type { Booking, MyBooking } from '../api/types';
@@ -10,6 +10,7 @@ import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { Toast } from '../components/ui/Toast';
 import { useLatestRequest } from '../hooks/useLatestRequest';
+import { useFocusRequest } from '../hooks/useFocusRequest';
 import { useNow } from '../hooks/useNow';
 
 /** What a cancellation changed on a booking, applied before the reloaded list arrives. */
@@ -18,7 +19,8 @@ type BookingUpdate = Pick<MyBooking, 'status' | 'cancelledAt'>;
 /**
  * The signed-in user's bookings, newest first (the API's order), with loading, empty and error
  * states, and cancelling through a confirm dialog. After a cancellation the row is updated
- * from the API's answer at once and the list is reloaded in place.
+ * from the API's answer at once, focus moves to its title (its Cancel button is gone) and the
+ * list is reloaded in place.
  *
  * @returns The page.
  */
@@ -30,6 +32,9 @@ export function MyBookingsPage(): ReactElement {
   const [updates, setUpdates] = useState<Record<string, BookingUpdate>>({});
   const [cancelling, setCancelling] = useState<MyBooking | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  /** The booking whose title receives focus after it was cancelled. */
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const { ref: titleRef, requestFocus: focusTitle } = useFocusRequest<HTMLHeadingElement>();
   const dismissToast = useCallback(() => {
     setToast(null);
   }, []);
@@ -42,6 +47,8 @@ export function MyBookingsPage(): ReactElement {
     }));
     const tickets = booking.tickets === 1 ? '1 ticket' : `${String(booking.tickets)} tickets`;
     setToast(`Cancelled ${tickets} for ${booking.event.name}.`);
+    setFocusedId(result.id);
+    focusTitle();
     refresh();
   }
 
@@ -70,6 +77,8 @@ export function MyBookingsPage(): ReactElement {
             bookings={state.data.map((booking) => ({ ...booking, ...updates[booking.id] }))}
             now={now}
             onCancel={setCancelling}
+            focusedId={focusedId}
+            focusRef={titleRef}
           />
         )}
       </div>
@@ -95,10 +104,14 @@ function BookingList({
   bookings,
   now,
   onCancel,
+  focusedId,
+  focusRef,
 }: {
   bookings: MyBooking[];
   now: Date;
   onCancel: (booking: MyBooking) => void;
+  focusedId: string | null;
+  focusRef: Ref<HTMLHeadingElement>;
 }): ReactElement {
   if (bookings.length === 0) {
     return (
@@ -118,7 +131,12 @@ function BookingList({
     <ul aria-label="Bookings" className="space-y-4">
       {bookings.map((booking) => (
         <li key={booking.id}>
-          <BookingCard booking={booking} now={now} onCancel={onCancel} />
+          <BookingCard
+            booking={booking}
+            now={now}
+            onCancel={onCancel}
+            titleRef={booking.id === focusedId ? focusRef : undefined}
+          />
         </li>
       ))}
     </ul>

@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, Ref } from 'react';
 import type { BookingStatus, MyBooking } from '../../api/types';
 import { canCancel } from '../../lib/bookingRules';
 import { cx } from '../../lib/cx';
@@ -20,6 +20,8 @@ export interface BookingCardProps {
   now: Date;
   /** Called by the Cancel button. */
   onCancel?: (booking: MyBooking) => void;
+  /** Ref to the title (focusable by script, tabindex -1), e.g. to focus it after a cancel. */
+  titleRef?: Ref<HTMLHeadingElement>;
 }
 
 /**
@@ -28,10 +30,10 @@ export interface BookingCardProps {
  * otherwise the card says why not ("Cancelled on ..." or "Event started"). API text is
  * rendered as plain text only.
  *
- * @param props - The booking, the current time and the Cancel handler.
+ * @param props - The booking, the current time, the Cancel handler and an optional title ref.
  * @returns The card.
  */
-export function BookingCard({ booking, now, onCancel }: BookingCardProps): ReactElement {
+export function BookingCard({ booking, now, onCancel, titleRef }: BookingCardProps): ReactElement {
   const titleId = useId();
   const status = STATUS_STYLES[booking.status];
   const category = CATEGORY_STYLES[booking.event.category];
@@ -56,7 +58,12 @@ export function BookingCard({ booking, now, onCancel }: BookingCardProps): React
             </span>
             <span className="text-xs text-ink-500">Booked {formatEventDate(booking.bookedAt)}</span>
           </div>
-          <h2 id={titleId} className="mt-2 text-lg font-bold break-words">
+          <h2
+            id={titleId}
+            ref={titleRef}
+            tabIndex={-1}
+            className="mt-2 rounded text-lg font-bold break-words focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
             {booking.event.name}
           </h2>
           <p className="mt-1 text-sm text-ink-600 break-words">{booking.event.venue}</p>

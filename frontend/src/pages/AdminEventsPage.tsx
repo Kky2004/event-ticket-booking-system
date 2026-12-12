@@ -10,6 +10,7 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { Toast } from '../components/ui/Toast';
+import { useFocusRequest } from '../hooks/useFocusRequest';
 import { useLatestRequest } from '../hooks/useLatestRequest';
 
 /** Events changed here (e.g. new seat counts), shown until the list they apply to is replaced. */
@@ -39,6 +40,7 @@ export function AdminEventsPage(): ReactElement {
   /** Events deleted here, hidden at once while the list reloads. */
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
+  const { ref: headingRef, requestFocus: focusHeading } = useFocusRequest<HTMLHeadingElement>();
   const dismissToast = useCallback(() => {
     setToast(null);
   }, []);
@@ -50,11 +52,15 @@ export function AdminEventsPage(): ReactElement {
     refresh();
   }
 
-  /** After a delete: drop the row at once, confirm it, and reload the list in place. */
+  /**
+   * After a delete: drop the row at once, confirm it, move focus to the heading (the row's
+   * Delete button is gone), and reload the list in place.
+   */
   function handleDeleted(event: Event): void {
     setDeleting(null);
     setDeletedIds((current) => new Set(current).add(event.id));
     setToast(`Deleted ${event.name}.`);
+    focusHeading();
     refresh();
   }
 
@@ -88,7 +94,12 @@ export function AdminEventsPage(): ReactElement {
     <section aria-labelledby="admin-heading">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 id="admin-heading" className="text-3xl font-bold">
+          <h1
+            id="admin-heading"
+            ref={headingRef}
+            tabIndex={-1}
+            className="rounded text-3xl font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
             Manage events
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-ink-600">
