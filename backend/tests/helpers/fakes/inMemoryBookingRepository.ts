@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  bookingAlreadyCancelledError,
   bookingNotFoundError,
   eventNotFoundError,
   insufficientSeatsError,
@@ -78,14 +79,18 @@ export class InMemoryBookingRepository implements BookingRepository {
   /**
    * Same contract as the Prisma version: status, cancelledAt and the seat return change
    * together. Checks and changes everything synchronously (atomic); rejects with nothing
-   * changed: bookingNotFoundError() for an unknown (e.g. just deleted) booking, a plain Error
-   * for a missing event.
+   * changed: bookingNotFoundError() for an unknown (e.g. just deleted) booking,
+   * bookingAlreadyCancelledError() for a booking that is already CANCELLED (e.g. cancelled by
+   * a concurrent request), a plain Error for a missing event.
    */
   cancel(bookingId: string, cancelledAt: Date): Promise<Booking> {
     const bookingIndex = this.bookings.findIndex((booking) => booking.id === bookingId);
     const booking = this.bookings[bookingIndex];
     if (booking === undefined) {
       return Promise.reject(bookingNotFoundError());
+    }
+    if (booking.status === BookingStatus.CANCELLED) {
+      return Promise.reject(bookingAlreadyCancelledError());
     }
     const eventIndex = this.events.events.findIndex((event) => event.id === booking.eventId);
     const event = this.events.events[eventIndex];

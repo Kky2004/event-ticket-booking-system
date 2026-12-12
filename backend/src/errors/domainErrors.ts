@@ -140,3 +140,12 @@ export function bookingNotFoundError(): NotFoundError {
 export function notBookingOwnerError(): ForbiddenError {
   return new ForbiddenError('NOT_BOOKING_OWNER', 'You can only cancel your own bookings');
 }
+
+/**
+ * Not implemented yet (RED stub).
+ *
+ * @returns A placeholder error.
+ */
+export function bookingAlreadyCancelledError(): ConflictError {
+  return new ConflictError('NOT_IMPLEMENTED', 'Not implemented');
+}

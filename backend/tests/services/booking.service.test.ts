@@ -952,3 +952,135 @@ describe('BookingService.cancel after the event has started', () => {
     expect(error).toMatchObject({ statusCode: 403, code: 'NOT_BOOKING_OWNER' });
   });
 });
+
+describe('BookingService.cancel an already cancelled booking', () => {
+  const START = new Date('2026-12-12T11:00:00.000Z');
+  const FIRST_CANCEL = new Date('2026-12-12T10:15:00.000Z');
+  const SECOND_CANCEL = new Date('2026-12-12T10:30:00.000Z');
+
+  /**
+   * Rock starts at START (one hour after NOW) with 10 seats; the owner books 3 at NOW (7 left)
+   * and cancels at FIRST_CANCEL (10 left). `moveClockTo` sets the time of the next cancel.
+   */
+  async function setupCancelledBooking() {
+    const events = new InMemoryEventRepository();
+    const bookings = new InMemoryBookingRepository(events);
+    let now = NOW;
+    const service = new BookingService(bookings, events, { now: () => now });
+    const rock = await events.create(eventData({ dateTime: START, seatsAvailable: 10 }));
+    const booked = await service.book({ userId: USER_ID, eventId: rock.id, tickets: 3 });
+    now = FIRST_CANCEL;
+    const cancelled = await service.cancel(USER_ID, booked.id);
+    now = SECOND_CANCEL;
+    const moveClockTo = (instant: Date): void => {
+      now = instant;
+    };
+    return { events, bookings, service, rock, cancelled, moveClockTo };
+  }
+
+  async function failedCancel(service: BookingService, bookingId: string): Promise<unknown> {
+    return service.cancel(USER_ID, bookingId).then(
+      () => 'cancel unexpectedly succeeded',
+      (error: unknown) => error,
+    );
+  }
+
+  it('rejects a second cancel with a 409 BOOKING_ALREADY_CANCELLED error', async () => {
+    const { service, cancelled } = await setupCancelledBooking();
+
+    const error = await failedCancel(service, cancelled.id);
+
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: 'BOOKING_ALREADY_CANCELLED',
+      message: 'This booking is already cancelled',
+    });
+  });
+
+  it('never reveals any date', async () => {
+    const { service, cancelled } = await setupCancelledBooking();
+
+    const error = await failedCancel(service, cancelled.id);
+
+    expect(error).toBeInstanceOf(AppError);
+    const { message, details } = error as AppError;
+    expect(JSON.stringify({ message, details })).not.toMatch(/\d/);
+  });
+
+  it('never calls repository cancel', async () => {
+    const { bookings, service, cancelled } = await setupCancelledBooking();
+    const cancel = jest.spyOn(bookings, 'cancel');
+
+    await failedCancel(service, cancelled.id);
+
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing: seats are not returned twice and cancelledAt keeps its first value', async () => {
+    const { events, bookings, service, rock, cancelled } = await setupCancelledBooking();
+
+    await failedCancel(service, cancelled.id);
+
+    expect((await events.findById(rock.id))?.seatsAvailable).toBe(10);
+    expect(await bookings.findById(cancelled.id)).toEqual(cancelled);
+    expect(cancelled.cancelledAt).toEqual(FIRST_CANCEL);
+  });
+
+  it('checks "already cancelled" before "started": a cancelled booking on a started event -> 409', async () => {
+    const { service, cancelled, moveClockTo } = await setupCancelledBooking();
+    moveClockTo(START);
+
+    const error = await failedCancel(service, cancelled.id);
+
+    expect(error).toMatchObject({ statusCode: 409, code: 'BOOKING_ALREADY_CANCELLED' });
+  });
+
+  describe('when a concurrent cancel wins between the read and the write', () => {
+    const RACE_CANCEL = new Date('2026-12-12T10:20:00.000Z');
+
+    /**
+     * A CONFIRMED booking of 3 (7 seats left). Right after the service reads it, the same
+     * booking is cancelled directly through the fake, so the service's write finds it
+     * already CANCELLED.
+     */
+    async function setupLostCancelRace() {
+      const context = setup();
+      const { events, bookings, service } = context;
+      const rock = await events.create(eventData({ dateTime: START, seatsAvailable: 10 }));
+      const booked = await service.book({ userId: USER_ID, eventId: rock.id, tickets: 3 });
+      const readBooking = bookings.findById.bind(bookings);
+      jest.spyOn(bookings, 'findById').mockImplementationOnce(async (id) => {
+        const snapshot = await readBooking(id);
+        await bookings.cancel(booked.id, RACE_CANCEL);
+        return snapshot;
+      });
+      return { ...context, rock, booked };
+    }
+
+    it('rejects with the same 409 BOOKING_ALREADY_CANCELLED from the repository', async () => {
+      const { service, booked } = await setupLostCancelRace();
+
+      const error = await failedCancel(service, booked.id);
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 409,
+        code: 'BOOKING_ALREADY_CANCELLED',
+        message: 'This booking is already cancelled',
+      });
+    });
+
+    it('returns the seats exactly once and keeps the winning cancelledAt', async () => {
+      const { events, bookings, service, rock, booked } = await setupLostCancelRace();
+
+      await failedCancel(service, booked.id);
+
+      expect((await events.findById(rock.id))?.seatsAvailable).toBe(10);
+      expect(await bookings.findById(booked.id)).toMatchObject({
+        status: 'CANCELLED',
+        cancelledAt: RACE_CANCEL,
+      });
+    });
+  });
+});
