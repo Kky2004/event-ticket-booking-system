@@ -5,9 +5,16 @@ import type { Category, Event } from '../../../src/api/types';
 import { EventCard } from '../../../src/components/events/EventCard';
 import { makeEvent } from '../../helpers/factories';
 
-function renderCard(overrides: Partial<Event> = {}, onBook?: (event: Event) => void) {
+/** Before the default event (2026-12-20T14:00Z). */
+const NOW = new Date('2026-12-12T10:00:00.000Z');
+
+function renderCard(
+  overrides: Partial<Event> = {},
+  onBook?: (event: Event) => void,
+  now: Date = NOW,
+) {
   const event = makeEvent(overrides);
-  render(<EventCard event={event} onBook={onBook} />);
+  render(<EventCard event={event} onBook={onBook} now={now} />);
   return { event, card: screen.getByRole('article', { name: event.name }) };
 }
 
@@ -64,7 +71,7 @@ describe('EventCard', () => {
     });
   });
 
-  describe('Book button (placeholder until F5)', () => {
+  describe('Book button', () => {
     it('is a button that passes the event to onBook', async () => {
       const onBook = vi.fn();
       const { card, event } = renderCard({}, onBook);
@@ -85,11 +92,61 @@ describe('EventCard', () => {
 
   it('renders text from the API as plain text, never as HTML', () => {
     const name = '<img src=x onerror="alert(1)"><b>Rock</b>';
-    render(<EventCard event={makeEvent({ name, venue: '<script>bad()</script>' })} />);
+    render(<EventCard event={makeEvent({ name, venue: '<script>bad()</script>' })} now={NOW} />);
 
     const card = screen.getByRole('article', { name });
     expect(within(card).getByRole('heading', { name })).toBeInTheDocument();
     expect(within(card).getByText('<script>bad()</script>')).toBeInTheDocument();
     expect(card.querySelector('img, b, script')).toBeNull();
+  });
+
+  describe('Book button states', () => {
+    const START = '2026-12-20T14:00:00.000Z';
+
+    it('is enabled and says Book for an upcoming event with seats, linked to the event name', () => {
+      const { card } = renderCard({ dateTime: START, seatsAvailable: 5 });
+
+      const button = within(card).getByRole('button', { name: 'Book' });
+      expect(button).toBeEnabled();
+      expect(button).toHaveAccessibleDescription('Rock Night');
+    });
+
+    it('is disabled and says Sold out at 0 seats, showing Sold out only once', async () => {
+      const onBook = vi.fn();
+      const { card } = renderCard({ seatsAvailable: 0 }, onBook);
+
+      const button = within(card).getByRole('button', { name: 'Sold out' });
+      expect(button).toBeDisabled();
+      expect(within(card).getAllByText('Sold out')).toHaveLength(1);
+      await userEvent.click(button);
+      expect(onBook).not.toHaveBeenCalled();
+    });
+
+    it('is disabled and says Event started exactly at the start time', () => {
+      const { card } = renderCard({ dateTime: START }, undefined, new Date(START));
+
+      expect(within(card).getByRole('button', { name: 'Event started' })).toBeDisabled();
+    });
+
+    it('is still enabled one second before the start', () => {
+      const { card } = renderCard(
+        { dateTime: START },
+        undefined,
+        new Date(Date.parse(START) - 1000),
+      );
+
+      expect(within(card).getByRole('button', { name: 'Book' })).toBeEnabled();
+    });
+
+    it('says Event started when the event is both started and sold out', () => {
+      const { card } = renderCard(
+        { dateTime: START, seatsAvailable: 0 },
+        undefined,
+        new Date('2026-12-21T00:00:00.000Z'),
+      );
+
+      expect(within(card).getByRole('button', { name: 'Event started' })).toBeDisabled();
+      expect(within(card).queryByText('Sold out')).not.toBeInTheDocument();
+    });
   });
 });

@@ -13,6 +13,8 @@ export const LOW_SEATS_THRESHOLD = 10;
 /** Props of EventCard. */
 export interface EventCardProps {
   event: Event;
+  /** The current time, used to tell whether the event has started (from useNow). */
+  now?: Date;
   /** Called by the Book button; booking itself arrives in group F5. */
   onBook?: ((event: Event) => void) | undefined;
 }
