@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import type { Event } from '../../api/types';
+import { useApi } from '../../api/apiContext';
+import type { Booking, Event } from '../../api/types';
 import { parseTicketCount, seatsLeftText } from '../../lib/bookingRules';
 import { cx } from '../../lib/cx';
 import { formatEventDate } from '../../lib/dates';
@@ -12,22 +13,43 @@ import { Modal } from '../ui/Modal';
 export interface BookTicketsDialogProps {
   event: Event;
   onClose: () => void;
+  /** Called with the new booking after the API confirmed it. */
+  onBooked: (booking: Booking) => void;
 }
 
 /**
  * The booking dialog: event summary, a ticket count picker (minus, number, plus) bounded 1 to
- * the seats left, the live total and Confirm, which is disabled while the count is invalid.
+ * the seats left, the live total and Confirm, which books through the API. Confirm is disabled
+ * while the count is invalid or a booking is being sent.
  *
- * @param props - The event and the close handler.
+ * @param props - The event, the close handler and the success handler.
  * @returns The dialog.
  */
-export function BookTicketsDialog({ event, onClose }: BookTicketsDialogProps): ReactElement {
+export function BookTicketsDialog({
+  event,
+  onClose,
+  onBooked,
+}: BookTicketsDialogProps): ReactElement {
+  const api = useApi();
   const fieldId = useId();
   const errorId = `${fieldId}-error`;
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('1');
   const count = parseTicketCount(text, event.seatsAvailable);
   const tickets = count.valid ? count.tickets : null;
+  const [pending, setPending] = useState(false);
+
+  async function confirm(): Promise<void> {
+    if (pending || tickets === null) {
+      return;
+    }
+    setPending(true);
+    try {
+      onBooked(await api.bookings.book(event.id, tickets));
+    } catch {
+      setPending(false);
+    }
+  }
 
   /** Steps the count; an invalid entry starts again from 1. */
   function step(delta: 1 | -1): void {
@@ -57,7 +79,7 @@ export function BookTicketsDialog({ event, onClose }: BookTicketsDialogProps): R
       <div className="mt-1.5 flex items-center gap-2">
         <StepButton
           label="Remove a ticket"
-          disabled={tickets !== null && tickets <= 1}
+          disabled={pending || (tickets !== null && tickets <= 1)}
           onClick={() => {
             step(-1);
           }}
@@ -70,6 +92,7 @@ export function BookTicketsDialog({ event, onClose }: BookTicketsDialogProps): R
           inputMode="numeric"
           autoComplete="off"
           value={text}
+          disabled={pending}
           aria-invalid={count.valid ? undefined : true}
           aria-describedby={count.valid ? undefined : errorId}
           onChange={(change) => {
@@ -82,7 +105,7 @@ export function BookTicketsDialog({ event, onClose }: BookTicketsDialogProps): R
         />
         <StepButton
           label="Add a ticket"
-          disabled={tickets !== null && tickets >= event.seatsAvailable}
+          disabled={pending || (tickets !== null && tickets >= event.seatsAvailable)}
           onClick={() => {
             step(1);
           }}
@@ -107,7 +130,15 @@ export function BookTicketsDialog({ event, onClose }: BookTicketsDialogProps): R
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button disabled={tickets === null}>Confirm booking</Button>
+        <Button
+          disabled={tickets === null}
+          loading={pending}
+          onClick={() => {
+            void confirm();
+          }}
+        >
+          {pending ? 'Booking…' : 'Confirm booking'}
+        </Button>
       </div>
     </Modal>
   );

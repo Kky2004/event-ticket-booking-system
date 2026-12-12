@@ -12,10 +12,12 @@ export type EventSearchState =
   | { status: 'success'; events: Event[] }
   | { status: 'error'; error: ApiError };
 
-/** A search request: the query and which attempt (Retry) it is. */
+/** A search request: the query, which attempt it is, and whether to keep showing old results. */
 interface SearchRequest {
   query: EventSearchQuery | null;
   attempt: number;
+  /** True for refresh(): the last results for the same query stay visible meanwhile. */
+  keepPrevious: boolean;
 }
 
 type SearchResult =
@@ -29,15 +31,20 @@ type SearchResult =
  * (filters that are not valid) sends nothing and gives the state 'idle'.
  *
  * @param query - The API query, or null to send nothing.
- * @returns The current state and a retry function that runs the same query again.
+ * @returns The current state; retry() runs the same query again with a loading state, and
+ *   refresh() runs it again while the current results stay on screen (after a booking).
  */
 export function useEventSearch(query: EventSearchQuery | null): {
   state: EventSearchState;
   retry: () => void;
+  refresh: () => void;
 } {
   const api = useApi();
-  const [attempt, setAttempt] = useState(0);
-  const request = useMemo<SearchRequest>(() => ({ query, attempt }), [query, attempt]);
+  const [attempt, setAttempt] = useState({ count: 0, keepPrevious: false });
+  const request = useMemo<SearchRequest>(
+    () => ({ query, attempt: attempt.count, keepPrevious: attempt.keepPrevious }),
+    [query, attempt],
+  );
   const [result, setResult] = useState<SearchResult | null>(null);
 
   useEffect(() => {
@@ -59,18 +66,25 @@ export function useEventSearch(query: EventSearchQuery | null): {
   }, [api, request]);
 
   const retry = useCallback(() => {
-    setAttempt((value) => value + 1);
+    setAttempt((value) => ({ count: value.count + 1, keepPrevious: false }));
+  }, []);
+  const refresh = useCallback(() => {
+    setAttempt((value) => ({ count: value.count + 1, keepPrevious: true }));
   }, []);
 
   let state: EventSearchState;
   if (request.query === null) {
     state = { status: 'idle' };
   } else if (result?.request !== request) {
-    state = { status: 'loading' };
+    const keepShowing =
+      request.keepPrevious &&
+      result?.status === 'success' &&
+      result.request.query === request.query;
+    state = keepShowing ? { status: 'success', events: result.events } : { status: 'loading' };
   } else if (result.status === 'success') {
     state = { status: 'success', events: result.events };
   } else {
     state = { status: 'error', error: result.error };
   }
-  return { state, retry };
+  return { state, retry, refresh };
 }

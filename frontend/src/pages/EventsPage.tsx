@@ -1,17 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { ApiError } from '../api/apiError';
-import type { Event } from '../api/types';
+import type { Booking, Event } from '../api/types';
 import { BookTicketsDialog } from '../components/events/BookTicketsDialog';
 import { EventCard } from '../components/events/EventCard';
 import { SearchFilters } from '../components/events/SearchFilters';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
+import { Toast } from '../components/ui/Toast';
 import { useEventSearch } from '../hooks/useEventSearch';
 import { useNow } from '../hooks/useNow';
 import { splitApiError } from '../lib/fieldErrors';
+import { formatPrice } from '../lib/money';
 import {
   FILTER_FIELDS,
   filtersFromParams,
@@ -38,9 +40,20 @@ export function EventsPage(): ReactElement {
   const urlValid = Object.keys(urlErrors).length === 0;
   const query = useMemo(() => (urlValid ? toApiQuery(filters) : null), [filters, urlValid]);
   const hasFilters = filtersToParams(filters).size > 0;
-  const { state, retry } = useEventSearch(query);
+  const { state, retry, refresh } = useEventSearch(query);
   const now = useNow();
   const [bookingEvent, setBookingEvent] = useState<Event | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const dismissToast = useCallback(() => {
+    setToast(null);
+  }, []);
+
+  /** After a booking: close the dialog, confirm it, and reload the seat counts in place. */
+  function handleBooked(event: Event, booking: Booking): void {
+    setBookingEvent(null);
+    setToast(bookedMessage(event, booking));
+    refresh();
+  }
   const serverErrors = state.status === 'error' ? filterErrorsFrom(state.error) : null;
 
   /** New filters go to the URL (which starts the search); unchanged ones search again. */
@@ -106,10 +119,20 @@ export function EventsPage(): ReactElement {
           onClose={() => {
             setBookingEvent(null);
           }}
+          onBooked={(booking) => {
+            handleBooked(bookingEvent, booking);
+          }}
         />
       )}
+      <Toast message={toast} onDismiss={dismissToast} />
     </section>
   );
+}
+
+/** The toast after a booking, e.g. "Booked 2 tickets for Rock Night. Total ₹998.00." */
+function bookedMessage(event: Event, booking: Booking): string {
+  const tickets = booking.tickets === 1 ? '1 ticket' : `${String(booking.tickets)} tickets`;
+  return `Booked ${tickets} for ${event.name}. Total ${formatPrice(booking.totalPrice)}.`;
 }
 
 /** A failed search, split into errors for the filter fields and the alert text. */
