@@ -510,3 +510,67 @@ describe('EventService.delete', () => {
     expect(events.events).toHaveLength(2);
   });
 });
+
+describe('EventService.search with no filters', () => {
+  const SECOND_MS = 1000;
+
+  /** Stores an event directly in the fake (no future-date check), at `dateTime`. */
+  async function store(
+    events: InMemoryEventRepository,
+    eventCode: string,
+    dateTime: Date,
+  ): Promise<void> {
+    await events.create({ ...input, eventCode, dateTime, ticketPrice: new Prisma.Decimal('10') });
+  }
+
+  async function searchedCodes(service: EventService): Promise<string[] | undefined> {
+    const found = await service.search({}).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  it('excludes an event exactly at now and includes one a second later', async () => {
+    const { events, service } = setup();
+    await store(events, 'AT-NOW', new Date(NOW));
+    await store(events, 'NEXT-SECOND', new Date(NOW.getTime() + SECOND_MS));
+    await store(events, 'YESTERDAY', new Date(NOW.getTime() - 24 * 60 * 60 * SECOND_MS));
+
+    expect(await searchedCodes(service)).toEqual(['NEXT-SECOND']);
+  });
+
+  it('passes the filters and the injected clock time to the repository', async () => {
+    const { events, service } = setup();
+    const searchSpy = jest.spyOn(events, 'search');
+
+    await service.search({}).catch(() => undefined);
+
+    expect(searchSpy).toHaveBeenCalledWith({}, NOW);
+  });
+
+  it('sorts by dateTime ascending, ties by eventCode', async () => {
+    const { events, service } = setup();
+    const sameTime = new Date('2027-03-02T10:00:00.000Z');
+    await store(events, 'LAST', new Date('2027-03-03T10:00:00.000Z'));
+    await store(events, 'TIE-B', sameTime);
+    await store(events, 'FIRST', new Date('2027-03-01T10:00:00.000Z'));
+    await store(events, 'TIE-A', sameTime);
+
+    expect(await searchedCodes(service)).toEqual(['FIRST', 'TIE-A', 'TIE-B', 'LAST']);
+  });
+
+  it('returns the same events as listUpcoming', async () => {
+    const { events, service } = setup();
+    await store(events, 'PAST', new Date(NOW.getTime() - SECOND_MS));
+    await store(events, 'LATER', new Date('2027-05-01T10:00:00.000Z'));
+    await store(events, 'SOONER', new Date('2027-04-01T10:00:00.000Z'));
+
+    const searched = await service.search({}).catch(() => undefined);
+
+    expect(searched).toEqual(await service.listUpcoming());
+  });
+
+  it('returns an empty list when nothing is upcoming', async () => {
+    const { service } = setup();
+
+    expect(await searchedCodes(service)).toEqual([]);
+  });
+});

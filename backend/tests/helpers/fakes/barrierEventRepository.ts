@@ -2,6 +2,7 @@ import type { Event } from '../../../src/generated/prisma/client';
 import type {
   EventChanges,
   EventRepository,
+  EventSearchFilters,
   NewEvent,
 } from '../../../src/repositories/event.repository';
 
@@ -38,6 +39,10 @@ export class BarrierEventRepository implements EventRepository {
 
   findUpcoming(after: Date): Promise<Event[]> {
     return this.inner.findUpcoming(after);
+  }
+
+  search(filters: EventSearchFilters, after: Date): Promise<Event[]> {
+    return this.inner.search(filters, after);
   }
 
   findById(id: string): Promise<Event | null> {

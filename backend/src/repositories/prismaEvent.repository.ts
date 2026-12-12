@@ -1,6 +1,11 @@
 import { eventCodeTakenError, eventNotFoundError } from '../errors/domainErrors';
 import type { Event, PrismaClient } from '../generated/prisma/client';
-import type { EventChanges, EventRepository, NewEvent } from './event.repository';
+import type {
+  EventChanges,
+  EventRepository,
+  EventSearchFilters,
+  NewEvent,
+} from './event.repository';
 import { isRecordNotFound, isUniqueViolationOn } from './prismaErrors';
 
 /** EventRepository backed by PostgreSQL through Prisma. */
@@ -37,6 +42,11 @@ export class PrismaEventRepository implements EventRepository {
       where: { dateTime: { gt: after } },
       orderBy: [{ dateTime: 'asc' }, { eventCode: 'asc' }],
     });
+  }
+
+  /** Not implemented yet (RED stub). */
+  search(_filters: EventSearchFilters, _after: Date): Promise<Event[]> {
+    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
   }
 
   /** @inheritdoc */

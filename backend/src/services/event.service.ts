@@ -7,7 +7,11 @@ import {
 import { Prisma, type Event } from '../generated/prisma/client';
 import type { Category } from '../generated/prisma/enums';
 import type { Clock } from '../lib/clock';
-import type { EventChanges, EventRepository } from '../repositories/event.repository';
+import type {
+  EventChanges,
+  EventRepository,
+  EventSearchFilters,
+} from '../repositories/event.repository';
 import { normalizeEventCode } from '../utils/normalizeEventCode';
 
 /** Input for creating an event. The price is a decimal string or Decimal, never a JS float. */
@@ -71,6 +75,16 @@ export class EventService {
    */
   listUpcoming(): Promise<Event[]> {
     return this.events.findUpcoming(this.clock.now());
+  }
+
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @param _filters - Search criteria.
+   * @returns Never resolves successfully yet.
+   */
+  search(_filters: EventSearchFilters): Promise<Event[]> {
+    return Promise.reject(new Error('Not implemented'));
   }
 
   /**

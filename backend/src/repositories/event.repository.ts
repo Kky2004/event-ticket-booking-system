@@ -15,6 +15,12 @@ export interface NewEvent {
 /** Fields an update may change; seatsAvailable only changes through add-seats and bookings. */
 export type EventChanges = Partial<Omit<NewEvent, 'seatsAvailable'>>;
 
+/**
+ * Criteria for searching upcoming events. No filters exist yet, so the only valid value is
+ * `{}` (meaning "no filters"); later cycles add optional fields, all combined with AND.
+ */
+export type EventSearchFilters = Record<string, never>;
+
 /** Persistence operations the event service needs. */
 export interface EventRepository {
   /**
@@ -34,6 +40,13 @@ export interface EventRepository {
    * @returns Those events ordered by dateTime ascending, then eventCode ascending.
    */
   findUpcoming(after: Date): Promise<Event[]>;
+
+  /**
+   * @param filters - Criteria every returned event must match; `{}` matches all.
+   * @param after - Only events whose dateTime is strictly after this instant are returned.
+   * @returns The matching events ordered by dateTime ascending, then eventCode ascending.
+   */
+  search(filters: EventSearchFilters, after: Date): Promise<Event[]>;
 
   /**
    * @param id - Event id to look up.

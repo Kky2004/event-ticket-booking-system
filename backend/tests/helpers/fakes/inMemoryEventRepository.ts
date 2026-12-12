@@ -3,6 +3,7 @@ import type { Event } from '../../../src/generated/prisma/client';
 import type {
   EventChanges,
   EventRepository,
+  EventSearchFilters,
   NewEvent,
 } from '../../../src/repositories/event.repository';
 
@@ -23,14 +24,15 @@ export class InMemoryEventRepository implements EventRepository {
 
   /** Same contract as the Prisma query: dateTime strictly after `after`, by dateTime then code. */
   findUpcoming(after: Date): Promise<Event[]> {
-    const upcoming = this.events
-      .filter((event) => event.dateTime.getTime() > after.getTime())
-      .sort(
-        (a, b) =>
-          a.dateTime.getTime() - b.dateTime.getTime() ||
-          (a.eventCode < b.eventCode ? -1 : a.eventCode > b.eventCode ? 1 : 0),
-      );
-    return Promise.resolve(upcoming);
+    return Promise.resolve(this.upcomingSorted(after));
+  }
+
+  /**
+   * Same contract as the Prisma search. No filters exist yet, so it returns every upcoming
+   * event; each later cycle narrows the list by its filter here too.
+   */
+  search(_filters: EventSearchFilters, after: Date): Promise<Event[]> {
+    return Promise.resolve(this.upcomingSorted(after));
   }
 
   findById(id: string): Promise<Event | null> {
@@ -47,6 +49,17 @@ export class InMemoryEventRepository implements EventRepository {
     const updated: Event = { ...current, ...changes, updatedAt: new Date() };
     this.events[index] = updated;
     return Promise.resolve(updated);
+  }
+
+  /** Events with dateTime strictly after `after`, by dateTime then eventCode. */
+  private upcomingSorted(after: Date): Event[] {
+    return this.events
+      .filter((event) => event.dateTime.getTime() > after.getTime())
+      .sort(
+        (a, b) =>
+          a.dateTime.getTime() - b.dateTime.getTime() ||
+          (a.eventCode < b.eventCode ? -1 : a.eventCode > b.eventCode ? 1 : 0),
+      );
   }
 
   /** Removes the event; rejects for an unknown id. */
