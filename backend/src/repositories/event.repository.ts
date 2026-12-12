@@ -24,6 +24,8 @@ export interface EventSearchFilters {
   name?: string;
   /** Case-insensitive substring of the venue; `%`, `_` and `\` match literally. */
   venue?: string;
+  /** Exact category. */
+  category?: Category;
 }
 
 /** Persistence operations the event service needs. */

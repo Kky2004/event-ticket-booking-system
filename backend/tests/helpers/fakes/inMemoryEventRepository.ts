@@ -29,13 +29,15 @@ export class InMemoryEventRepository implements EventRepository {
 
   /**
    * Same contract as the Prisma search: upcoming events, sorted, narrowed by every given
-   * filter. name and venue are case-insensitive substring matches with no wildcards.
+   * filter. name and venue are case-insensitive substring matches with no wildcards; category
+   * is an exact match.
    */
   search(filters: EventSearchFilters, after: Date): Promise<Event[]> {
     const matches = this.upcomingSorted(after).filter(
       (event) =>
         containsIgnoringCase(event.name, filters.name) &&
-        containsIgnoringCase(event.venue, filters.venue),
+        containsIgnoringCase(event.venue, filters.venue) &&
+        (filters.category === undefined || event.category === filters.category),
     );
     return Promise.resolve(matches);
   }

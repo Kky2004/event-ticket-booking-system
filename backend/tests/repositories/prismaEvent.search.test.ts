@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../../src/generated/prisma/client';
+import { Category } from '../../src/generated/prisma/enums';
 import type { EventSearchFilters } from '../../src/repositories/event.repository';
 import { PrismaEventRepository } from '../../src/repositories/prismaEvent.repository';
 import { createTestPrismaClient, resetDb } from '../helpers/db';
@@ -157,5 +158,81 @@ describe('PrismaEventRepository.search by name and venue (test database)', () =>
     ])('matches %s literally', async (_case, filters: EventSearchFilters, expected) => {
       expect(await searchedCodes(filters)).toEqual(expected);
     });
+  });
+});
+
+describe('PrismaEventRepository.search by category (test database)', () => {
+  let prisma: PrismaClient;
+  let repository: PrismaEventRepository;
+  let offsetSeconds = 0;
+
+  beforeAll(() => {
+    prisma = createTestPrismaClient();
+    repository = new PrismaEventRepository(prisma);
+  });
+
+  beforeEach(async () => {
+    await resetDb(prisma);
+    offsetSeconds = 0;
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  /** Inserts an event after AFTER; each call is one second later than the previous one. */
+  async function store(eventCode: string, category: Category, name = 'Some Event'): Promise<void> {
+    offsetSeconds += 1;
+    await makeEvent(prisma, {
+      eventCode,
+      category,
+      name,
+      dateTime: new Date(AFTER.getTime() + offsetSeconds * SECOND_MS),
+    });
+  }
+
+  async function storeOnePerCategory(): Promise<void> {
+    await store('CONCERT-1', Category.CONCERT);
+    await store('CONFERENCE-1', Category.CONFERENCE);
+    await store('SPORTS-1', Category.SPORTS);
+    await store('THEATRE-1', Category.THEATRE);
+  }
+
+  async function searchedCodes(filters: EventSearchFilters): Promise<string[] | undefined> {
+    const found = await repository.search(filters, AFTER).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  it.each(Object.values(Category))('returns only %s events', async (category) => {
+    await storeOnePerCategory();
+
+    expect(await searchedCodes({ category })).toEqual([`${category}-1`]);
+  });
+
+  it('combines category with name (AND)', async () => {
+    await store('ROCK-CONCERT', Category.CONCERT, 'Rock Night');
+    await store('JAZZ-CONCERT', Category.CONCERT, 'Jazz Evening');
+    await store('ROCK-THEATRE', Category.THEATRE, 'Rock Opera');
+
+    expect(await searchedCodes({ category: Category.CONCERT, name: 'rock' })).toEqual([
+      'ROCK-CONCERT',
+    ]);
+  });
+
+  it('still excludes events that are not after `after`', async () => {
+    await makeEvent(prisma, {
+      eventCode: 'SPORTS-AT',
+      category: Category.SPORTS,
+      dateTime: new Date(AFTER),
+    });
+    await store('SPORTS-LATER', Category.SPORTS);
+
+    expect(await searchedCodes({ category: Category.SPORTS })).toEqual(['SPORTS-LATER']);
+  });
+
+  it('returns an empty list when no event has that category', async () => {
+    await store('CONCERT-1', Category.CONCERT);
+
+    expect(await searchedCodes({ category: Category.SPORTS })).toEqual([]);
   });
 });

@@ -655,3 +655,83 @@ describe('EventService.search by name and venue', () => {
     expect(searchSpy).toHaveBeenCalledWith({ name: 'rock', venue: 'arena' }, NOW);
   });
 });
+
+describe('EventService.search by category', () => {
+  /** Stores an upcoming event directly in the fake. */
+  async function store(
+    events: InMemoryEventRepository,
+    eventCode: string,
+    category: Category,
+    name = 'Some Event',
+    dateTime = new Date('2027-03-01T10:00:00.000Z'),
+  ): Promise<void> {
+    await events.create({
+      ...input,
+      eventCode,
+      category,
+      name,
+      dateTime,
+      ticketPrice: new Prisma.Decimal('10'),
+    });
+  }
+
+  async function storeOnePerCategory(events: InMemoryEventRepository): Promise<void> {
+    await store(events, 'CONCERT-1', Category.CONCERT);
+    await store(events, 'CONFERENCE-1', Category.CONFERENCE);
+    await store(events, 'SPORTS-1', Category.SPORTS);
+    await store(events, 'THEATRE-1', Category.THEATRE);
+  }
+
+  async function searchedCodes(
+    service: EventService,
+    filters: EventSearchFilters,
+  ): Promise<string[] | undefined> {
+    const found = await service.search(filters).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  it.each(Object.values(Category))('returns only %s events', async (category) => {
+    const { events, service } = setup();
+    await storeOnePerCategory(events);
+
+    expect(await searchedCodes(service, { category })).toEqual([`${category}-1`]);
+  });
+
+  it('combines category with name (AND)', async () => {
+    const { events, service } = setup();
+    await store(events, 'ROCK-CONCERT', Category.CONCERT, 'Rock Night');
+    await store(events, 'JAZZ-CONCERT', Category.CONCERT, 'Jazz Evening');
+    await store(events, 'ROCK-THEATRE', Category.THEATRE, 'Rock Opera');
+
+    expect(await searchedCodes(service, { category: Category.CONCERT, name: 'rock' })).toEqual([
+      'ROCK-CONCERT',
+    ]);
+  });
+
+  it('still excludes events that are not upcoming and keeps the sort order', async () => {
+    const { events, service } = setup();
+    const late = new Date('2027-05-01T10:00:00.000Z');
+    const soon = new Date('2027-04-01T10:00:00.000Z');
+    await store(events, 'LATE', Category.SPORTS, 'Late', late);
+    await store(events, 'PAST', Category.SPORTS, 'Past', new Date(NOW.getTime() - 1000));
+    await store(events, 'SOON', Category.SPORTS, 'Soon', soon);
+
+    expect(await searchedCodes(service, { category: Category.SPORTS })).toEqual(['SOON', 'LATE']);
+  });
+
+  it('returns an empty list when no event has that category', async () => {
+    const { events, service } = setup();
+    await store(events, 'CONCERT-1', Category.CONCERT);
+
+    expect(await searchedCodes(service, { category: Category.SPORTS })).toEqual([]);
+  });
+
+  it('passes the category to the repository with the injected clock time', async () => {
+    const { events, service } = setup();
+    const searchSpy = jest.spyOn(events, 'search');
+
+    await service.search({ category: Category.THEATRE }).catch(() => undefined);
+
+    expect(searchSpy).toHaveBeenCalledWith({ category: Category.THEATRE }, NOW);
+  });
+});
