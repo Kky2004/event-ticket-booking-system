@@ -1,5 +1,7 @@
+import { eventCodeTakenError } from '../errors/domainErrors';
 import type { Event, PrismaClient } from '../generated/prisma/client';
 import type { EventRepository, NewEvent } from './event.repository';
+import { isUniqueViolationOn } from './prismaErrors';
 
 /** EventRepository backed by PostgreSQL through Prisma. */
 export class PrismaEventRepository implements EventRepository {
@@ -8,13 +10,33 @@ export class PrismaEventRepository implements EventRepository {
    */
   constructor(private readonly prisma: PrismaClient) {}
 
-  /** @inheritdoc */
-  create(data: NewEvent): Promise<Event> {
-    return this.prisma.event.create({ data });
+  /**
+   * Stores a new event.
+   *
+   * @param data - The new event's fields.
+   * @returns The stored event.
+   * @throws {ConflictError} EVENT_CODE_TAKEN if the eventCode unique constraint is violated,
+   *   e.g. when two creates for the same code race past the service's check.
+   */
+  async create(data: NewEvent): Promise<Event> {
+    try {
+      return await this.prisma.event.create({ data });
+    } catch (error) {
+      throw toDomainWriteError(error);
+    }
   }
 
   /** @inheritdoc */
   findByCode(eventCode: string): Promise<Event | null> {
     return this.prisma.event.findUnique({ where: { eventCode } });
   }
+}
+
+/**
+ * Translates an error from an event write (create now, update in cycle 22): a unique violation
+ * on eventCode becomes the same EVENT_CODE_TAKEN error EventService throws; anything else is
+ * returned unchanged so it surfaces as a 500.
+ */
+function toDomainWriteError(error: unknown): unknown {
+  return isUniqueViolationOn(error, 'Event', 'eventCode') ? eventCodeTakenError() : error;
 }
