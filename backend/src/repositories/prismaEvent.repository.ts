@@ -31,9 +31,12 @@ export class PrismaEventRepository implements EventRepository {
     return this.prisma.event.findUnique({ where: { eventCode } });
   }
 
-  /** Not implemented yet (RED stub). */
-  findUpcoming(_after: Date): Promise<Event[]> {
-    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
+  /** @inheritdoc */
+  findUpcoming(after: Date): Promise<Event[]> {
+    return this.prisma.event.findMany({
+      where: { dateTime: { gt: after } },
+      orderBy: [{ dateTime: 'asc' }, { eventCode: 'asc' }],
+    });
   }
 }
 

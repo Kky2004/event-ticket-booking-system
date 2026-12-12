@@ -62,11 +62,12 @@ export class EventService {
   }
 
   /**
-   * Not implemented yet (RED stub).
+   * Lists events that have not started yet: dateTime strictly after the injected Clock's now.
+   * Sold-out events are included.
    *
-   * @returns Never resolves successfully yet.
+   * @returns The upcoming events ordered by dateTime ascending, then eventCode ascending.
    */
   listUpcoming(): Promise<Event[]> {
-    return Promise.reject(new Error('Not implemented'));
+    return this.events.findUpcoming(this.clock.now());
   }
 }

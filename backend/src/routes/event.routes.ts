@@ -6,10 +6,10 @@ import { validate } from '../middleware/validate';
 import { createEventSchema } from '../validators/event.schemas';
 
 /**
- * Creates the events router (`POST /`). Guards are mounted per route, not router-wide:
- * admin-only routes use authenticate then requireAdmin, while read routes will need
- * authenticate only. Both run before body validation, so unauthenticated or non-admin
- * callers get 401/403 regardless of the body.
+ * Creates the events router: `POST /` for admins, `GET /` for any authenticated user.
+ * Guards are mounted per route, not router-wide: admin-only routes use authenticate then
+ * requireAdmin, while read routes use authenticate only. Guards run before body validation,
+ * so unauthenticated or non-admin callers get 401/403 regardless of the body.
  *
  * @param controller - Event HTTP handlers.
  * @param authenticate - Middleware that requires a valid access token and sets `req.user`.
@@ -21,5 +21,6 @@ export function createEventRouter(
 ): Router {
   const router = Router();
   router.post('/', authenticate, requireAdmin, validate(createEventSchema), controller.create);
+  router.get('/', authenticate, controller.listUpcoming);
   return router;
 }

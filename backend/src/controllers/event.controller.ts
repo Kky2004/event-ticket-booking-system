@@ -5,6 +5,7 @@ import type { CreateEventInput, EventService } from '../services/event.service';
 /** HTTP handlers for events. */
 export interface EventController {
   create: RequestHandler;
+  listUpcoming: RequestHandler;
 }
 
 /** An event as exposed by the API: ticketPrice is a JSON number instead of a Decimal string. */
@@ -32,6 +33,10 @@ export function createEventController(eventService: EventService): EventControll
     create: async (req, res) => {
       const event = await eventService.create(req.body as CreateEventInput);
       res.status(201).json({ event: toEventResponse(event) });
+    },
+    listUpcoming: async (_req, res) => {
+      const events = await eventService.listUpcoming();
+      res.status(200).json({ events: events.map(toEventResponse) });
     },
   };
 }
