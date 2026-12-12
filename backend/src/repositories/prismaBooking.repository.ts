@@ -45,13 +45,23 @@ export class PrismaBookingRepository implements BookingRepository {
     }
   }
 
-  /**
-   * Not implemented yet (RED stub).
-   *
-   * @param _userId - Whose bookings to list.
-   * @returns Never resolves successfully yet.
-   */
-  findByUser(_userId: string): Promise<BookingWithEvent[]> {
-    return Promise.reject(new Error('Not implemented'));
+  /** @inheritdoc */
+  findByUser(userId: string): Promise<BookingWithEvent[]> {
+    return this.prisma.booking.findMany({
+      where: { userId },
+      include: {
+        event: {
+          select: {
+            id: true,
+            eventCode: true,
+            name: true,
+            venue: true,
+            category: true,
+            dateTime: true,
+          },
+        },
+      },
+      orderBy: [{ bookedAt: 'desc' }, { id: 'asc' }],
+    });
   }
 }

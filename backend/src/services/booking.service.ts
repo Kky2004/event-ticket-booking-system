@@ -76,13 +76,13 @@ export class BookingService {
   }
 
   /**
-   * Not implemented yet (RED stub).
+   * Lists a user's own bookings, CONFIRMED and CANCELLED, each with a summary of its event.
    *
-   * @param _userId - Whose bookings to list.
-   * @returns Never resolves successfully yet.
+   * @param userId - Whose bookings to list (the authenticated caller).
+   * @returns The bookings newest first by bookedAt, ties ordered by id ascending; `[]` if none.
    */
-  listForUser(_userId: string): Promise<BookingWithEvent[]> {
-    return Promise.reject(new Error('Not implemented'));
+  listForUser(userId: string): Promise<BookingWithEvent[]> {
+    return this.bookings.findByUser(userId);
   }
 }
 

@@ -178,6 +178,7 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 37. totalPrice uses price at booking time (book, then admin changes price → booking unchanged).
 38. Concurrency: two parallel bookings for the last seats → exactly one succeeds, seats never negative (proves transaction + conditional update).
 39. `GET /api/bookings/me` → only the caller's bookings, newest first, with event summary.
+    Done. Any authenticated user (USER or ADMIN; 401 otherwise). 200 `{ bookings: [...] }` (or `[]`), CONFIRMED and CANCELLED, ordered by `bookedAt` desc then `id` asc (ids are text columns, so the tie-break follows the database's text collation). Each item: `id, eventId, tickets, totalPrice` (number)`, status, bookedAt, cancelledAt` (ISO or null) and `event: { id, eventCode, name, venue, category, dateTime }`; no `userId`, no other event fields (picked field by field in `toMyBookingResponse`).
 
 **6. Cancel**
 40. BookingService.cancel: status → CANCELLED, `cancelledAt` set, seats returned (unit).

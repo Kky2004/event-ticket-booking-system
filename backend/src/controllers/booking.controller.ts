@@ -1,12 +1,14 @@
 import type { RequestHandler } from 'express';
 import { unauthenticatedError } from '../errors/domainErrors';
 import type { Booking } from '../generated/prisma/client';
+import type { BookingWithEvent } from '../repositories/booking.repository';
 import type { BookingService } from '../services/booking.service';
 import type { BookTicketsBody } from '../validators/booking.schemas';
 
 /** HTTP handlers for bookings. */
 export interface BookingController {
   book: RequestHandler<{ id: string }>;
+  listMine: RequestHandler;
 }
 
 /** A booking as exposed by the API: totalPrice is a JSON number instead of a Decimal string. */
@@ -20,6 +22,42 @@ export type BookingResponse = Omit<Booking, 'totalPrice'> & { totalPrice: number
  */
 export function toBookingResponse(booking: Booking): BookingResponse {
   return { ...booking, totalPrice: booking.totalPrice.toNumber() };
+}
+
+/**
+ * A booking in the caller's list: no userId (it is the caller), totalPrice as a number, and a
+ * summary of the event.
+ */
+export type MyBookingResponse = Omit<BookingResponse, 'userId'> & {
+  event: BookingWithEvent['event'];
+};
+
+/**
+ * Converts a stored booking with its event summary to the shape of GET /api/bookings/me.
+ * Fields are picked one by one, so nothing else (such as userId) can leak.
+ *
+ * @param booking - The stored booking with its event summary.
+ * @returns The booking as listed to its owner.
+ */
+export function toMyBookingResponse(booking: BookingWithEvent): MyBookingResponse {
+  const { id, eventId, tickets, totalPrice, status, bookedAt, cancelledAt, event } = booking;
+  return {
+    id,
+    eventId,
+    tickets,
+    totalPrice: totalPrice.toNumber(),
+    status,
+    bookedAt,
+    cancelledAt,
+    event: {
+      id: event.id,
+      eventCode: event.eventCode,
+      name: event.name,
+      venue: event.venue,
+      category: event.category,
+      dateTime: event.dateTime,
+    },
+  };
 }
 
 /**
@@ -42,6 +80,13 @@ export function createBookingController(bookingService: BookingService): Booking
         tickets,
       });
       res.status(201).json({ booking: toBookingResponse(booking) });
+    },
+    listMine: async (req, res) => {
+      if (req.user === undefined) {
+        throw unauthenticatedError();
+      }
+      const bookings = await bookingService.listForUser(req.user.id);
+      res.status(200).json({ bookings: bookings.map(toMyBookingResponse) });
     },
   };
 }
