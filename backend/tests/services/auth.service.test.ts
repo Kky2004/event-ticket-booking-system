@@ -1,17 +1,19 @@
 import { ConflictError } from '../../src/errors/httpErrors';
 import { AuthService } from '../../src/services/auth.service';
 import { FakePasswordHasher } from '../helpers/fakes/fakePasswordHasher';
+import { FakeTokenService } from '../helpers/fakes/fakeTokenService';
 import { InMemoryUserRepository } from '../helpers/fakes/inMemoryUserRepository';
 
+const input = { email: 'asha@example.com', name: 'Asha', password: 'S3cure!pass' };
+
+function setup() {
+  const users = new InMemoryUserRepository();
+  const tokens = new FakeTokenService();
+  const service = new AuthService(users, new FakePasswordHasher(), tokens);
+  return { users, tokens, service };
+}
+
 describe('AuthService.register', () => {
-  const input = { email: 'asha@example.com', name: 'Asha', password: 'S3cure!pass' };
-
-  function setup() {
-    const users = new InMemoryUserRepository();
-    const service = new AuthService(users, new FakePasswordHasher());
-    return { users, service };
-  }
-
   it('stores the hashed password, never the plain one', async () => {
     const { users, service } = setup();
 
@@ -63,5 +65,56 @@ describe('AuthService.register', () => {
     await service.register(input).catch(() => undefined);
 
     expect(createSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.login', () => {
+  async function registeredUser() {
+    const context = setup();
+    const user = await context.service.register(input);
+    return { ...context, user };
+  }
+
+  it('returns a token for the user id and role, together with the user', async () => {
+    const { service, user } = await registeredUser();
+
+    await expect(service.login({ email: input.email, password: input.password })).resolves.toEqual({
+      token: `token-for:${user.id}:USER`,
+      user: {
+        id: user.id,
+        email: 'asha@example.com',
+        name: 'Asha',
+        role: 'USER',
+        createdAt: user.createdAt,
+      },
+    });
+  });
+
+  it('signs a token with exactly the sub and role claims', async () => {
+    const { service, tokens, user } = await registeredUser();
+
+    await service.login({ email: input.email, password: input.password }).catch(() => undefined);
+
+    expect(tokens.signed).toEqual([{ sub: user.id, role: 'USER' }]);
+  });
+
+  it('normalises the email before looking the user up', async () => {
+    const { service } = await registeredUser();
+
+    await expect(
+      service.login({ email: 'ASHA@Example.com ', password: input.password }),
+    ).resolves.toMatchObject({ user: { email: 'asha@example.com' } });
+  });
+
+  it('never includes the password hash in the result', async () => {
+    const { service } = await registeredUser();
+
+    const result = await service
+      .login({ email: input.email, password: input.password })
+      .catch(() => undefined);
+
+    expect(result).toBeDefined();
+    expect(result?.user).not.toHaveProperty('passwordHash');
+    expect(JSON.stringify(result)).not.toContain('hashed:');
   });
 });

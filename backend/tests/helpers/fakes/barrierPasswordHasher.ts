@@ -22,4 +22,8 @@ export class BarrierPasswordHasher implements PasswordHasher {
     });
     return `hashed:${plain}`;
   }
+
+  compare(plain: string, hash: string): Promise<boolean> {
+    return Promise.resolve(hash === `hashed:${plain}`);
+  }
 }

@@ -3,12 +3,25 @@ import type { User } from '../generated/prisma/client';
 import type { UserRepository } from '../repositories/user.repository';
 import { normalizeEmail } from '../utils/normalizeEmail';
 import type { PasswordHasher } from './security/passwordHasher';
+import type { TokenService } from './security/tokenService';
 
 /** Input for registering a new account. */
 export interface RegisterInput {
   email: string;
   name: string;
   password: string;
+}
+
+/** Credentials for logging in. */
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
+/** A successful login: an access token and the logged-in user. */
+export interface LoginResult {
+  token: string;
+  user: PublicUser;
 }
 
 /** A user as exposed by the API: everything except the password hash. */
@@ -19,10 +32,12 @@ export class AuthService {
   /**
    * @param users - Where users are stored.
    * @param passwordHasher - Hashes passwords before they are stored.
+   * @param tokens - Issues access tokens on login.
    */
   constructor(
     private readonly users: UserRepository,
     private readonly passwordHasher: PasswordHasher,
+    private readonly tokens: TokenService,
   ) {}
 
   /**
@@ -41,6 +56,16 @@ export class AuthService {
     const passwordHash = await this.passwordHasher.hash(input.password);
     const user = await this.users.create({ email, name: input.name, passwordHash });
     return toPublicUser(user);
+  }
+
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @param _input - Email and plain-text password.
+   * @returns Never resolves successfully yet.
+   */
+  login(_input: LoginInput): Promise<LoginResult> {
+    return Promise.reject(new Error(`Not implemented (${typeof this.tokens})`));
   }
 }
 

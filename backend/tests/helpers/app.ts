@@ -2,9 +2,12 @@ import type { Express } from 'express';
 import { createApp } from '../../src/app';
 import { loadConfig } from '../../src/config/env';
 import type { PrismaClient } from '../../src/generated/prisma/client';
+import { systemClock } from '../../src/lib/clock';
 import { PrismaUserRepository } from '../../src/repositories/prismaUser.repository';
 import { BcryptPasswordHasher } from '../../src/services/security/bcryptPasswordHasher';
+import { JwtTokenService } from '../../src/services/security/tokenService';
 import { FakePasswordHasher } from './fakes/fakePasswordHasher';
+import { FakeTokenService } from './fakes/fakeTokenService';
 import { InMemoryUserRepository } from './fakes/inMemoryUserRepository';
 
 /**
@@ -14,10 +17,11 @@ import { InMemoryUserRepository } from './fakes/inMemoryUserRepository';
  * @returns The Express app.
  */
 export function createTestApp(prisma: PrismaClient): Express {
-  const { bcryptRounds } = loadConfig(process.env);
+  const config = loadConfig(process.env);
   return createApp({
     users: new PrismaUserRepository(prisma),
-    passwordHasher: new BcryptPasswordHasher(bcryptRounds),
+    passwordHasher: new BcryptPasswordHasher(config.bcryptRounds),
+    tokenService: new JwtTokenService(config.jwtSecret, config.jwtExpiresIn, systemClock),
   });
 }
 
@@ -30,5 +34,6 @@ export function createFakeApp(): Express {
   return createApp({
     users: new InMemoryUserRepository(),
     passwordHasher: new FakePasswordHasher(),
+    tokenService: new FakeTokenService(),
   });
 }

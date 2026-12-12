@@ -5,6 +5,7 @@ import { createApp } from '../../src/app';
 import { PrismaUserRepository } from '../../src/repositories/prismaUser.repository';
 import { createTestApp } from '../helpers/app';
 import { BarrierPasswordHasher } from '../helpers/fakes/barrierPasswordHasher';
+import { FakeTokenService } from '../helpers/fakes/fakeTokenService';
 import { createTestPrismaClient, resetDb } from '../helpers/db';
 
 describe('POST /api/auth/register with an email that is already taken', () => {
@@ -50,6 +51,7 @@ describe('POST /api/auth/register with an email that is already taken', () => {
     const racingApp = createApp({
       users: new PrismaUserRepository(prisma),
       passwordHasher: new BarrierPasswordHasher(2),
+      tokenService: new FakeTokenService(),
     });
     const registerRacing = () =>
       request(racingApp)

@@ -3,6 +3,8 @@ export interface AppConfig {
   databaseUrl: string;
   port: number;
   bcryptRounds: number;
+  jwtSecret: string;
+  jwtExpiresIn: string;
 }
 
 const DEFAULT_PORT = 3000;
@@ -26,6 +28,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     databaseUrl,
     port: env.PORT === undefined ? DEFAULT_PORT : Number(env.PORT),
     bcryptRounds: parseBcryptRounds(env.BCRYPT_ROUNDS),
+    // RED stub: JWT settings are not read yet.
+    jwtSecret: '',
+    jwtExpiresIn: '',
   };
 }
 

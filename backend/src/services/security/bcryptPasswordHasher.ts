@@ -12,4 +12,9 @@ export class BcryptPasswordHasher implements PasswordHasher {
   hash(plain: string): Promise<string> {
     return bcrypt.hash(plain, this.rounds);
   }
+
+  /** Not implemented yet (RED stub). */
+  compare(_plain: string, _hash: string): Promise<boolean> {
+    return Promise.resolve(false);
+  }
 }

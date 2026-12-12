@@ -8,11 +8,13 @@ import { createAuthRouter } from './routes/auth.routes';
 import { createHealthRouter } from './routes/health.routes';
 import { AuthService } from './services/auth.service';
 import type { PasswordHasher } from './services/security/passwordHasher';
+import type { TokenService } from './services/security/tokenService';
 
 /** Adapters the app needs; built by server.ts (or by tests). */
 export interface AppDeps {
   users: UserRepository;
   passwordHasher: PasswordHasher;
+  tokenService: TokenService;
 }
 
 /**
@@ -23,7 +25,7 @@ export interface AppDeps {
  * @returns The configured Express app.
  */
 export function createApp(deps: AppDeps): Express {
-  const authService = new AuthService(deps.users, deps.passwordHasher);
+  const authService = new AuthService(deps.users, deps.passwordHasher, deps.tokenService);
 
   const app = express();
   app.use(express.json());
