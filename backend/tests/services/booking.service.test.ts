@@ -850,3 +850,105 @@ describe('BookingService.cancel owner check and unknown booking', () => {
     });
   });
 });
+
+describe('BookingService.cancel after the event has started', () => {
+  const START = new Date('2026-12-12T11:00:00.000Z');
+
+  /**
+   * Rock starts at START (one hour after NOW) with 10 seats; the owner books 3 at NOW. The
+   * returned `moveClockTo` sets the time the cancel happens at.
+   */
+  async function setupStartingEvent() {
+    const events = new InMemoryEventRepository();
+    const bookings = new InMemoryBookingRepository(events);
+    let now = NOW;
+    const service = new BookingService(bookings, events, { now: () => now });
+    const rock = await events.create(eventData({ dateTime: START, seatsAvailable: 10 }));
+    const booking = await service.book({ userId: USER_ID, eventId: rock.id, tickets: 3 });
+    const moveClockTo = (instant: Date): void => {
+      now = instant;
+    };
+    return { events, bookings, service, rock, booking, moveClockTo };
+  }
+
+  async function failedCancel(
+    service: BookingService,
+    userId: string,
+    bookingId: string,
+  ): Promise<unknown> {
+    return service.cancel(userId, bookingId).then(
+      () => 'cancel unexpectedly succeeded',
+      (error: unknown) => error,
+    );
+  }
+
+  it('still cancels one second before the event starts', async () => {
+    const { events, service, rock, booking, moveClockTo } = await setupStartingEvent();
+    moveClockTo(new Date(START.getTime() - 1000));
+
+    const cancelled = await service.cancel(USER_ID, booking.id).catch(() => undefined);
+
+    expect(cancelled?.status).toBe('CANCELLED');
+    expect((await events.findById(rock.id))?.seatsAvailable).toBe(10);
+  });
+
+  describe.each([
+    ['exactly at start', START],
+    ['one second after start', new Date(START.getTime() + 1000)],
+    ['a day after start', new Date(START.getTime() + 24 * 60 * 60 * 1000)],
+  ])('%s', (_label, cancelTime) => {
+    it('rejects with a 400 EVENT_ALREADY_STARTED error', async () => {
+      const { service, booking, moveClockTo } = await setupStartingEvent();
+      moveClockTo(cancelTime);
+
+      const error = await failedCancel(service, USER_ID, booking.id);
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        code: 'EVENT_ALREADY_STARTED',
+        message: 'This event has already started',
+      });
+    });
+
+    it('never reveals the event time', async () => {
+      const { service, booking, moveClockTo } = await setupStartingEvent();
+      moveClockTo(cancelTime);
+
+      const error = await failedCancel(service, USER_ID, booking.id);
+
+      expect(error).toBeInstanceOf(AppError);
+      const { message, details } = error as AppError;
+      expect(JSON.stringify({ message, details })).not.toMatch(/\d/);
+    });
+
+    it('never calls repository cancel', async () => {
+      const { bookings, service, booking, moveClockTo } = await setupStartingEvent();
+      moveClockTo(cancelTime);
+      const cancel = jest.spyOn(bookings, 'cancel');
+
+      await failedCancel(service, USER_ID, booking.id);
+
+      expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it('leaves the booking and the seats unchanged', async () => {
+      const { events, bookings, service, rock, booking, moveClockTo } = await setupStartingEvent();
+      moveClockTo(cancelTime);
+
+      await failedCancel(service, USER_ID, booking.id);
+
+      expect(await bookings.findById(booking.id)).toEqual(booking);
+      expect((await events.findById(rock.id))?.seatsAvailable).toBe(7);
+    });
+  });
+
+  it('checks the owner before the start: a non-owner on a started event gets 403', async () => {
+    const { service, booking, moveClockTo } = await setupStartingEvent();
+    moveClockTo(START);
+
+    const error = await failedCancel(service, 'user-2', booking.id);
+
+    expect(error).toMatchObject({ statusCode: 403, code: 'NOT_BOOKING_OWNER' });
+  });
+});
