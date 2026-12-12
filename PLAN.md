@@ -124,7 +124,7 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 5. register with existing email → `ConflictError EMAIL_TAKEN` (unit).
 6. `POST /api/auth/register` → 201 with user, role USER, no `passwordHash` (integration).
 7. register validation: bad email / short password / missing name → 400 `VALIDATION_ERROR`.
-8. register duplicate email → 409 (integration).
+8. register duplicate email → 409 (integration). The Prisma user repository must map Prisma `P2002` (unique violation) to the same 409 `EMAIL_TAKEN`, covering the race where two registrations pass the `findByEmail` check at once.
 9. AuthService.login returns JWT with `sub` + `role` (unit).
 10. login wrong password / unknown email → 401 `INVALID_CREDENTIALS` (same message for both).
 11. `POST /api/auth/login` integration: 200 + token; 400 on invalid body.
