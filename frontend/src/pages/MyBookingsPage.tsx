@@ -1,26 +1,49 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../api/apiContext';
-import type { MyBooking } from '../api/types';
+import type { Booking, MyBooking } from '../api/types';
 import { BookingCard } from '../components/bookings/BookingCard';
+import { CancelBookingDialog } from '../components/bookings/CancelBookingDialog';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
+import { Toast } from '../components/ui/Toast';
 import { useLatestRequest } from '../hooks/useLatestRequest';
 import { useNow } from '../hooks/useNow';
 
+/** What a cancellation changed on a booking, applied before the reloaded list arrives. */
+type BookingUpdate = Pick<MyBooking, 'status' | 'cancelledAt'>;
+
 /**
  * The signed-in user's bookings, newest first (the API's order), with loading, empty and error
- * states.
+ * states, and cancelling through a confirm dialog. After a cancellation the row is updated
+ * from the API's answer at once and the list is reloaded in place.
  *
  * @returns The page.
  */
 export function MyBookingsPage(): ReactElement {
   const api = useApi();
   const loadBookings = useCallback(() => api.bookings.listMine(), [api]);
-  const { state, retry } = useLatestRequest<MyBooking[]>(loadBookings);
+  const { state, retry, refresh } = useLatestRequest<MyBooking[]>(loadBookings);
   const now = useNow();
+  const [updates, setUpdates] = useState<Record<string, BookingUpdate>>({});
+  const [cancelling, setCancelling] = useState<MyBooking | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const dismissToast = useCallback(() => {
+    setToast(null);
+  }, []);
+
+  function handleCancelled(booking: MyBooking, result: Booking): void {
+    setCancelling(null);
+    setUpdates((current) => ({
+      ...current,
+      [result.id]: { status: result.status, cancelledAt: result.cancelledAt },
+    }));
+    const tickets = booking.tickets === 1 ? '1 ticket' : `${String(booking.tickets)} tickets`;
+    setToast(`Cancelled ${tickets} for ${booking.event.name}.`);
+    refresh();
+  }
 
   return (
     <section aria-labelledby="bookings-heading">
@@ -42,14 +65,41 @@ export function MyBookingsPage(): ReactElement {
             </Button>
           </Alert>
         )}
-        {state.status === 'success' && <BookingList bookings={state.data} now={now} />}
+        {state.status === 'success' && (
+          <BookingList
+            bookings={state.data.map((booking) => ({ ...booking, ...updates[booking.id] }))}
+            now={now}
+            onCancel={setCancelling}
+          />
+        )}
       </div>
+      {cancelling !== null && (
+        <CancelBookingDialog
+          booking={cancelling}
+          onClose={() => {
+            setCancelling(null);
+          }}
+          onCancelled={(result) => {
+            handleCancelled(cancelling, result);
+          }}
+          onFailed={refresh}
+        />
+      )}
+      <Toast message={toast} onDismiss={dismissToast} />
     </section>
   );
 }
 
 /** The list of booking cards, or the empty state. */
-function BookingList({ bookings, now }: { bookings: MyBooking[]; now: Date }): ReactElement {
+function BookingList({
+  bookings,
+  now,
+  onCancel,
+}: {
+  bookings: MyBooking[];
+  now: Date;
+  onCancel: (booking: MyBooking) => void;
+}): ReactElement {
   if (bookings.length === 0) {
     return (
       <div className="card py-12 text-center">
@@ -68,7 +118,7 @@ function BookingList({ bookings, now }: { bookings: MyBooking[]; now: Date }): R
     <ul aria-label="Bookings" className="space-y-4">
       {bookings.map((booking) => (
         <li key={booking.id}>
-          <BookingCard booking={booking} now={now} />
+          <BookingCard booking={booking} now={now} onCancel={onCancel} />
         </li>
       ))}
     </ul>
