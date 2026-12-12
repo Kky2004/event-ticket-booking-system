@@ -1,3 +1,4 @@
+import { eventNotFoundError } from '../errors/domainErrors';
 import type { Booking } from '../generated/prisma/client';
 import type { Clock } from '../lib/clock';
 import type { BookingRepository } from '../repositories/booking.repository';
@@ -18,19 +19,30 @@ export class BookingService {
    * @param clock - Source of the booking time.
    */
   constructor(
-    // RED stub: protected only until book() reads them (private makes tsc flag them unused).
-    protected readonly bookings: BookingRepository,
-    protected readonly events: EventRepository,
-    protected readonly clock: Clock,
+    private readonly bookings: BookingRepository,
+    private readonly events: EventRepository,
+    private readonly clock: Clock,
   ) {}
 
   /**
-   * Not implemented yet (RED stub).
+   * Books tickets for an event: stores a CONFIRMED booking and takes the seats from the event
+   * in one atomic repository call. totalPrice is the event's current ticket price × tickets,
+   * computed exactly with Prisma.Decimal; bookedAt is the injected Clock's now.
+   * (Ticket-count rules come in cycle 33; past and unknown events in cycle 35.)
    *
-   * @param _input - Who books, which event, and how many tickets.
-   * @returns Never resolves successfully yet.
+   * @param input - Who books, which event, and how many tickets.
+   * @returns The stored booking.
+   * @throws {NotFoundError} NOT_FOUND if no event has that id.
    */
-  book(_input: BookTicketsInput): Promise<Booking> {
-    return Promise.reject(new Error('Not implemented'));
+  async book(input: BookTicketsInput): Promise<Booking> {
+    const event = await this.events.findById(input.eventId);
+    if (event === null) {
+      throw eventNotFoundError();
+    }
+    return this.bookings.book({
+      ...input,
+      totalPrice: event.ticketPrice.times(input.tickets),
+      bookedAt: this.clock.now(),
+    });
   }
 }
