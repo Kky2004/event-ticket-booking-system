@@ -8,6 +8,7 @@ import { DeleteEventDialog } from '../components/admin/DeleteEventDialog';
 import { EventFormDialog } from '../components/admin/EventFormDialog';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
+import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { Toast } from '../components/ui/Toast';
 import { useFocusRequest } from '../hooks/useFocusRequest';
@@ -92,28 +93,36 @@ export function AdminEventsPage(): ReactElement {
 
   return (
     <section aria-labelledby="admin-heading">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1
-            id="admin-heading"
-            ref={headingRef}
-            tabIndex={-1}
-            className="rounded text-3xl font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+      <div className="bg-night-gradient relative overflow-hidden rounded-3xl px-5 py-8 text-white shadow-lifted sm:px-8 sm:py-10">
+        <ConsoleArt />
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <p className="text-xs font-bold tracking-[0.2em] text-highlight uppercase">
+              Admin console
+            </p>
+            <h1
+              id="admin-heading"
+              ref={headingRef}
+              tabIndex={-1}
+              className="mt-2 rounded text-4xl font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-highlight sm:text-5xl"
+            >
+              Manage events
+            </h1>
+            <p className="mt-3 max-w-2xl text-sm text-night-200">
+              Only upcoming events are listed. Events that have started can&apos;t be edited,
+              deleted or given more seats here.
+            </p>
+          </div>
+          <Button
+            variant="action"
+            onClick={() => {
+              setForm('new');
+            }}
           >
-            Manage events
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm text-ink-600">
-            Only upcoming events are listed. Events that have started can&apos;t be edited, deleted
-            or given more seats here.
-          </p>
+            <PlusIcon />
+            New event
+          </Button>
         </div>
-        <Button
-          onClick={() => {
-            setForm('new');
-          }}
-        >
-          New event
-        </Button>
       </div>
       <div className="mt-8">
         {state.status === 'loading' && (
@@ -129,10 +138,11 @@ export function AdminEventsPage(): ReactElement {
         )}
         {state.status === 'success' &&
           (events.length === 0 ? (
-            <div className="card py-12 text-center">
-              <p className="font-display text-lg font-bold text-ink-900">No upcoming events</p>
-              <p className="mt-1 text-sm text-ink-600">Create one with New event.</p>
-            </div>
+            <EmptyState
+              art="calendar"
+              title="No upcoming events"
+              description="Create one with New event."
+            />
           ) : (
             <AdminEventList
               events={events}
@@ -178,5 +188,44 @@ export function AdminEventsPage(): ReactElement {
       )}
       <Toast message={toast} onDismiss={dismissToast} />
     </section>
+  );
+}
+
+/** A plus sign for New event; decorative. */
+function PlusIcon(): ReactElement {
+  return (
+    <svg
+      className="size-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+/** A small bar chart and a ticket behind the header text; decorative, hidden on phones. */
+function ConsoleArt(): ReactElement {
+  return (
+    <svg
+      className="pointer-events-none absolute top-4 right-40 hidden h-28 w-48 opacity-70 lg:block"
+      viewBox="0 0 192 112"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect x="12" y="62" width="18" height="40" rx="5" fill="#4f46e5" />
+      <rect x="40" y="40" width="18" height="62" rx="5" fill="#7c3aed" />
+      <rect x="68" y="20" width="18" height="82" rx="5" fill="#e11d48" />
+      <rect x="96" y="50" width="18" height="52" rx="5" fill="#a5b4fc" fillOpacity="0.6" />
+      <path
+        d="m140 18 2.6 5.4 5.9.9-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.9Z"
+        fill="#fbbf24"
+      />
+      <circle cx="170" cy="70" r="3" fill="#fbbf24" fillOpacity="0.7" />
+    </svg>
   );
 }

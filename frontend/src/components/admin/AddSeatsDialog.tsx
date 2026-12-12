@@ -79,18 +79,36 @@ export function AddSeatsDialog({
   return (
     <Modal title="Add seats" onClose={onClose} initialFocus={fieldRef}>
       <form noValidate onSubmit={(submitEvent) => void handleSubmit(submitEvent)}>
-        <p className="text-ink-700">
-          <span className="font-semibold break-words">{event.name}</span> has{' '}
-          <span className="tabular">{event.seatsAvailable}</span>{' '}
-          {event.seatsAvailable === 1 ? 'seat' : 'seats'} available.
-        </p>
+        <div className="flex items-center gap-3 rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-100">
+          <span
+            className="bg-brand-gradient inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-white"
+            aria-hidden="true"
+          >
+            <svg
+              className="size-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M6 11V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v5M4 11h16v4H4zM6 15v5M18 15v5" />
+            </svg>
+          </span>
+          <p className="text-ink-800">
+            <span className="font-semibold break-words">{event.name}</span> has{' '}
+            <span className="tabular font-semibold">{event.seatsAvailable}</span>{' '}
+            {event.seatsAvailable === 1 ? 'seat' : 'seats'} available.
+          </p>
+        </div>
         <TextField
           ref={fieldRef}
           label="Seats to add"
           inputMode="numeric"
           autoComplete="off"
           placeholder="e.g. 50"
-          className="mt-4"
+          className="mt-5"
           value={value}
           error={fieldError}
           onChange={(change) => {

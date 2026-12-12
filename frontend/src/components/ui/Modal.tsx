@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { cx } from '../../lib/cx';
 
 /** Props of Modal. */
 export interface ModalProps {
@@ -11,6 +12,8 @@ export interface ModalProps {
   /** The element to focus first; defaults to the first focusable element. */
   initialFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
+  /** Panel width: md (default) for short dialogs, lg for forms. */
+  size?: 'md' | 'lg';
 }
 
 const FOCUSABLE = [
@@ -33,7 +36,13 @@ function focusablesIn(container: HTMLElement): HTMLElement[] {
  * @param props - Title, close handler, initial focus and content.
  * @returns The dialog, rendered into document.body.
  */
-export function Modal({ title, onClose, initialFocus, children }: ModalProps): ReactElement {
+export function Modal({
+  title,
+  onClose,
+  initialFocus,
+  children,
+  size = 'md',
+}: ModalProps): ReactElement {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -92,7 +101,10 @@ export function Modal({ title, onClose, initialFocus, children }: ModalProps): R
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className="relative max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-lifted focus:outline-none motion-safe:animate-rise sm:p-7"
+        className={cx(
+          'relative max-h-full w-full overflow-y-auto rounded-3xl bg-white p-6 shadow-lifted focus:outline-none motion-safe:animate-rise sm:p-7',
+          size === 'lg' ? 'max-w-xl' : 'max-w-md',
+        )}
       >
         <div className="flex items-start justify-between gap-4">
           <h2 id={titleId} className="text-2xl font-bold">

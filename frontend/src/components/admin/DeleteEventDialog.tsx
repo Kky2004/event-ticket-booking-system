@@ -67,11 +67,31 @@ export function DeleteEventDialog({
 
   return (
     <Modal title="Delete event" onClose={onClose} initialFocus={keepRef}>
-      <p className="text-ink-700">
-        Delete <span className="font-semibold break-words">{event.name}</span> (
-        <span className="font-mono text-sm break-all">{event.eventCode}</span>)? This cannot be
-        undone.
-      </p>
+      <div className="flex gap-4">
+        <span
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-danger-50 text-danger-700 ring-1 ring-danger-100"
+          aria-hidden="true"
+        >
+          <svg
+            className="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+          </svg>
+        </span>
+        <p className="text-ink-700">
+          Delete <span className="font-semibold break-words">{event.name}</span> (
+          <span className="rounded-md bg-brand-50 px-1.5 font-mono text-sm text-brand-800 break-all">
+            {event.eventCode}
+          </span>
+          )? This cannot be undone.
+        </p>
+      </div>
       {error !== null && (
         <Alert tone="error" className="mt-4">
           {error.message}

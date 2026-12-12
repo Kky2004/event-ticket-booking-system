@@ -129,6 +129,7 @@ export function EventFormDialog({
 
   return (
     <Modal
+      size="lg"
       title={editing ? 'Edit event' : 'New event'}
       onClose={onClose}
       initialFocus={firstFieldRef}
@@ -164,7 +165,7 @@ export function EventFormDialog({
             {...bind('ticketPrice')}
           />
           {editing ? (
-            <p className="self-end text-sm text-ink-500">
+            <p className="self-end rounded-xl bg-ink-50 px-3 py-2.5 text-sm text-ink-600 ring-1 ring-ink-200">
               Seats change only through Add seats and bookings.
             </p>
           ) : (
