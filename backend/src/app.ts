@@ -2,6 +2,7 @@ import express from 'express';
 import type { Express } from 'express';
 import { createAuthController } from './controllers/auth.controller';
 import { createEventController } from './controllers/event.controller';
+import { createAuthenticate } from './middleware/authenticate';
 import { createErrorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
 import type { Clock } from './lib/clock';
@@ -34,13 +35,14 @@ export interface AppDeps {
 export function createApp(deps: AppDeps): Express {
   const authService = new AuthService(deps.users, deps.passwordHasher, deps.tokenService);
   const eventService = new EventService(deps.events, deps.clock);
+  const authenticate = createAuthenticate(deps.tokenService);
 
   const app = express();
   app.use(express.json());
 
   app.use('/api', createHealthRouter());
   app.use('/api/auth', createAuthRouter(createAuthController(authService)));
-  app.use('/api/events', createEventRouter(createEventController(eventService)));
+  app.use('/api/events', createEventRouter(createEventController(eventService), authenticate));
 
   app.use(notFoundHandler);
   app.use(
