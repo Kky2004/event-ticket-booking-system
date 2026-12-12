@@ -144,6 +144,16 @@ function singleQueryString(label: string): z.ZodString {
 }
 
 /**
+ * True unless both bounds are real Dates and from is later than to. zod still runs this
+ * object refinement when a field's format check failed, and then hands over that field's raw
+ * input (e.g. the string "tomorrow"), so only parsed Dates are compared; a bad from or to
+ * gets its own format detail and nothing more.
+ */
+function fromNotAfterTo(query: { from?: unknown; to?: unknown }): boolean {
+  return !(query.from instanceof Date && query.to instanceof Date) || query.from <= query.to;
+}
+
+/**
  * Query string of GET /api/events/search; unknown parameters are dropped. `from` may equal
  * `to`, but not be later (reported on `from`).
  */
@@ -157,10 +167,7 @@ export const searchEventsQuerySchema = z
     from: queryDateTime('From').optional(),
     to: queryDateTime('To').optional(),
   })
-  .refine((query) => query.from === undefined || query.to === undefined || query.from <= query.to, {
-    error: 'From must not be later than To',
-    path: ['from'],
-  });
+  .refine(fromNotAfterTo, { error: 'From must not be later than To', path: ['from'] });
 
 /** The parsed search query, as validateQuery stores it in `res.locals.query`. */
 export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
