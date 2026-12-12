@@ -1,11 +1,19 @@
 import { useRef, useState } from 'react';
 import type { ReactElement, SubmitEvent } from 'react';
 import { useApi } from '../../api/apiContext';
+import { toApiError } from '../../api/apiError';
 import { CATEGORIES } from '../../api/types';
 import type { Event } from '../../api/types';
-import { EMPTY_EVENT_FORM, toEventInput, validateEventForm } from '../../lib/eventForm';
+import { splitAdminError } from '../../lib/adminErrors';
+import {
+  EMPTY_EVENT_FORM,
+  EVENT_FORM_FIELDS,
+  toEventInput,
+  validateEventForm,
+} from '../../lib/eventForm';
 import type { EventFormErrors, EventFormField, EventFormValues } from '../../lib/eventForm';
 import { CATEGORY_STYLES } from '../events/categoryStyles';
+import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { SelectField } from '../ui/SelectField';
@@ -27,6 +35,7 @@ const CATEGORY_OPTIONS: readonly SelectOption[] = [
 /**
  * The event form in a Modal: code, name, venue, category, date and time, price and seats,
  * checked like the backend before it is sent. The submit button is disabled while sending.
+ * Server errors go on their fields (EVENT_CODE_TAKEN on Event code); the rest in an alert.
  *
  * @param props - The close and success handlers.
  * @returns The dialog.
@@ -36,6 +45,7 @@ export function EventFormDialog({ onClose, onSaved }: EventFormDialogProps): Rea
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState<EventFormValues>(EMPTY_EVENT_FORM);
   const [errors, setErrors] = useState<EventFormErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(submitEvent: SubmitEvent<HTMLFormElement>): Promise<void> {
@@ -48,10 +58,16 @@ export function EventFormDialog({ onClose, onSaved }: EventFormDialogProps): Rea
     if (Object.keys(found).length > 0) {
       return;
     }
+    setFormError(null);
     setPending(true);
     try {
       onSaved(await api.events.create(toEventInput(values)));
-    } catch {
+    } catch (failure) {
+      const placed = splitAdminError(toApiError(failure), EVENT_FORM_FIELDS, {
+        EVENT_CODE_TAKEN: 'eventCode',
+      });
+      setErrors(placed.fieldErrors);
+      setFormError(placed.formError);
       setPending(false);
     }
   }
@@ -104,6 +120,11 @@ export function EventFormDialog({ onClose, onSaved }: EventFormDialogProps): Rea
             {...bind('seatsAvailable')}
           />
         </div>
+        {formError !== null && (
+          <Alert tone="error" className="mt-5">
+            {formError}
+          </Alert>
+        )}
         <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose}>
             Cancel
