@@ -112,3 +112,36 @@ describe('PrismaEventRepository.update error mapping', () => {
     await expect(repositoryWhoseUpdateFails(error).update(id, { name: 'X' })).rejects.toBe(error);
   });
 });
+
+describe('PrismaEventRepository.update eventCode conflict mapping', () => {
+  const id = '00000000-0000-4000-8000-000000000000';
+
+  it.each([
+    ['index', { index: 'Event_eventCode_key' }],
+    ['fields', { fields: ['eventCode'] }],
+  ])(
+    'maps P2002 on the eventCode constraint (reported by %s) to ConflictError EVENT_CODE_TAKEN',
+    async (_shape, constraint) => {
+      const attempt = repositoryWhoseUpdateFails(knownRequestError('P2002', constraint)).update(
+        id,
+        {
+          eventCode: 'JAZZ-2027',
+        },
+      );
+
+      await expect(attempt).rejects.toBeInstanceOf(ConflictError);
+      await expect(attempt).rejects.toMatchObject({ statusCode: 409, code: 'EVENT_CODE_TAKEN' });
+    },
+  );
+
+  it.each([
+    ['another unique constraint', knownRequestError('P2002', { index: 'Event_other_key' })],
+    ['an unknown constraint', knownRequestError('P2002')],
+    ['a different Prisma error code', knownRequestError('P2003', { index: 'Event_eventCode_key' })],
+    ['a non-Prisma error', new Error('connection lost')],
+  ])('rethrows %s unchanged', async (_case, error) => {
+    await expect(
+      repositoryWhoseUpdateFails(error).update(id, { eventCode: 'JAZZ-2027' }),
+    ).rejects.toBe(error);
+  });
+});

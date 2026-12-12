@@ -385,3 +385,85 @@ describe('EventService.update', () => {
     expect(events.events[0]?.venue).toBe('Moved Hall');
   });
 });
+
+describe('EventService.update with an eventCode', () => {
+  const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
+
+  /** Two stored events: ROCK-2027 (the one being edited) and JAZZ-2027 (another event). */
+  async function twoEvents() {
+    const context = setup();
+    const price = new Prisma.Decimal('49.99');
+    const rock = await context.events.create({
+      ...input,
+      eventCode: 'ROCK-2027',
+      ticketPrice: price,
+    });
+    const jazz = await context.events.create({
+      ...input,
+      eventCode: 'JAZZ-2027',
+      ticketPrice: price,
+    });
+    return { ...context, rock, jazz };
+  }
+
+  async function failedUpdate(
+    service: EventService,
+    id: string,
+    changes: UpdateEventInput,
+  ): Promise<unknown> {
+    return service.update(id, changes).then(
+      () => 'update unexpectedly succeeded',
+      (error: unknown) => error,
+    );
+  }
+
+  it("accepts the event's own code in a different case and with spaces", async () => {
+    const { events, service, rock } = await twoEvents();
+
+    const updated = await service
+      .update(rock.id, { eventCode: ' rock-2027 ', name: 'Renamed' })
+      .catch(() => undefined);
+
+    expect(updated).toMatchObject({ eventCode: 'ROCK-2027', name: 'Renamed' });
+    expect(events.events.find((event) => event.id === rock.id)?.name).toBe('Renamed');
+  });
+
+  it("rejects another event's code with ConflictError EVENT_CODE_TAKEN (409) and writes nothing", async () => {
+    const { events, service, rock } = await twoEvents();
+    const updateSpy = jest.spyOn(events, 'update');
+
+    const error = await failedUpdate(service, rock.id, {
+      eventCode: 'Jazz-2027 ',
+      name: 'Renamed',
+    });
+
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: 'EVENT_CODE_TAKEN',
+      message: 'An event with this event code already exists',
+    });
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(events.events.find((event) => event.id === rock.id)?.name).toBe('Rock Night');
+  });
+
+  it('reports the past dateTime, not the conflict, when both apply', async () => {
+    const { service, rock } = await twoEvents();
+
+    const error = await failedUpdate(service, rock.id, {
+      eventCode: 'JAZZ-2027',
+      dateTime: new Date('2026-12-11T19:30:00.000Z'),
+    });
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({ details: [{ path: 'dateTime' }] });
+  });
+
+  it('reports 404 for an unknown id even when the code conflicts', async () => {
+    const { service } = await twoEvents();
+
+    const error = await failedUpdate(service, UNKNOWN_ID, { eventCode: 'JAZZ-2027' });
+
+    expect(error).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+  });
+});
