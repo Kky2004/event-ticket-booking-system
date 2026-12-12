@@ -13,13 +13,13 @@ export class ConflictError extends AppError {
   }
 }
 
-/** 400 Bad Request: the request body failed validation. */
+/** 400 Bad Request: the request body, route params or query string failed validation. */
 export class ValidationError extends AppError {
   /**
    * @param details - Which fields failed and why (without the submitted values).
    */
   constructor(details: readonly ErrorDetail[]) {
-    super(400, 'VALIDATION_ERROR', 'Invalid request body', details);
+    super(400, 'VALIDATION_ERROR', 'Invalid request', details);
     this.name = 'ValidationError';
   }
 }
