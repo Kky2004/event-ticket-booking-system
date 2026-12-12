@@ -22,6 +22,8 @@ import { TextField } from '../ui/TextField';
 
 /** Props of EventFormDialog. */
 export interface EventFormDialogProps {
+  /** The event to edit; without it the dialog creates a new event. */
+  event?: Event;
   onClose: () => void;
   /** Called with the saved event after the API accepted it. */
   onSaved: (event: Event) => void;
