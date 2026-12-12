@@ -3,11 +3,13 @@ import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Event } from '../api/types';
 import { EventCard } from '../components/events/EventCard';
+import { SearchFilters } from '../components/events/SearchFilters';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { useEventSearch } from '../hooks/useEventSearch';
 import { filtersFromParams, filtersToParams, toApiQuery } from '../lib/searchQuery';
+import type { SearchFilters as Filters } from '../lib/searchQuery';
 
 /**
  * The upcoming events dashboard: reads the filters from the URL, loads the matching events
@@ -16,12 +18,28 @@ import { filtersFromParams, filtersToParams, toApiQuery } from '../lib/searchQue
  * @returns The page.
  */
 export function EventsPage(): ReactElement {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const paramsKey = searchParams.toString();
   const filters = useMemo(() => filtersFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
   const query = useMemo(() => toApiQuery(filters), [filters]);
   const hasFilters = filtersToParams(filters).size > 0;
   const { state, retry } = useEventSearch(query);
+
+  /** New filters go to the URL (which starts the search); unchanged ones search again. */
+  function handleSearch(next: Filters): void {
+    const params = filtersToParams(next);
+    if (params.toString() === paramsKey) {
+      retry();
+    } else {
+      setSearchParams(params);
+    }
+  }
+
+  function handleReset(): void {
+    if (paramsKey !== '') {
+      setSearchParams(new URLSearchParams());
+    }
+  }
 
   return (
     <section aria-labelledby="events-heading">
@@ -29,6 +47,9 @@ export function EventsPage(): ReactElement {
         Upcoming events
       </h1>
       <p className="mt-2 text-ink-600">Find concerts, conferences, sports and theatre near you.</p>
+      <div className="mt-6">
+        <SearchFilters initial={filters} onSearch={handleSearch} onReset={handleReset} />
+      </div>
       <div className="mt-8">
         {state.status === 'loading' && (
           <div className="flex justify-center py-16">

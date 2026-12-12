@@ -1,9 +1,21 @@
-import type { ReactElement } from 'react';
-import type { SearchFilters as Filters } from '../../lib/searchQuery';
+import { useId, useState } from 'react';
+import type { ReactElement, SubmitEvent } from 'react';
+import { CATEGORIES } from '../../api/types';
+import { cx } from '../../lib/cx';
+import { EMPTY_FILTERS } from '../../lib/searchQuery';
+import type { FilterField, SearchFilters as Filters } from '../../lib/searchQuery';
+import { Button } from '../ui/Button';
+import { SelectField } from '../ui/SelectField';
+import type { SelectOption } from '../ui/SelectField';
+import { TextField } from '../ui/TextField';
+import { CATEGORY_STYLES } from './categoryStyles';
 
 /** Props of SearchFilters. */
 export interface SearchFiltersProps {
-  /** The filters to start from (those in the URL). */
+  /**
+   * The filters to show (those in the URL). When a new object is passed (the URL changed),
+   * the form takes its values.
+   */
   initial: Filters;
   /** Called with the form's values when the user searches. */
   onSearch: (filters: Filters) => void;
@@ -11,13 +23,118 @@ export interface SearchFiltersProps {
   onReset: () => void;
 }
 
+const CATEGORY_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'All categories' },
+  ...CATEGORIES.map((category) => ({ value: category, label: CATEGORY_STYLES[category].label })),
+];
+
 /**
  * The search form: name, venue, category, from/to dates and min/max price, with Search and
  * Reset. On small screens it collapses behind a "Filters" button.
  *
- * @param _props - Initial values and the search/reset handlers.
+ * @param props - Initial values and the search/reset handlers.
  * @returns The form.
  */
-export function SearchFilters(_props: SearchFiltersProps): ReactElement {
-  throw new Error('Not implemented');
+export function SearchFilters({ initial, onSearch, onReset }: SearchFiltersProps): ReactElement {
+  const formId = useId();
+  const [open, setOpen] = useState(false);
+  const [values, setValues] = useState<Filters>(initial);
+  const [shownInitial, setShownInitial] = useState(initial);
+  if (initial !== shownInitial) {
+    setShownInitial(initial);
+    setValues(initial);
+  }
+
+  const text = (field: FilterField) => ({
+    value: values[field],
+    onChange: (event: { target: { value: string } }) => {
+      setValues((current) => ({ ...current, [field]: event.target.value }));
+    },
+  });
+
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    onSearch(values);
+  }
+
+  return (
+    <div>
+      <Button
+        variant="secondary"
+        className="md:hidden"
+        aria-expanded={open}
+        aria-controls={formId}
+        onClick={() => {
+          setOpen((current) => !current);
+        }}
+      >
+        <FilterIcon />
+        Filters
+      </Button>
+      <form
+        id={formId}
+        role="search"
+        aria-label="Search events"
+        noValidate
+        onSubmit={handleSubmit}
+        className={cx('card mt-3 md:mt-0', open ? 'block' : 'hidden md:block')}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <TextField label="Name" type="search" placeholder="e.g. Rock Night" {...text('name')} />
+          <TextField label="Venue" type="search" placeholder="e.g. City Arena" {...text('venue')} />
+          <SelectField label="Category" options={CATEGORY_OPTIONS} {...text('category')} />
+          <div className="grid grid-cols-2 gap-3">
+            <TextField label="From" type="date" {...text('from')} />
+            <TextField label="To" type="date" {...text('to')} />
+          </div>
+          <TextField
+            label="Min price"
+            inputMode="decimal"
+            placeholder="0.00"
+            autoComplete="off"
+            {...text('minPrice')}
+          />
+          <TextField
+            label="Max price"
+            inputMode="decimal"
+            placeholder="Any"
+            autoComplete="off"
+            {...text('maxPrice')}
+          />
+          <div className="flex items-end gap-3 sm:col-span-2">
+            <Button type="submit" className="flex-1 sm:flex-none">
+              Search
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setValues(EMPTY_FILTERS);
+                onReset();
+              }}
+            >
+              Reset
+            </Button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** A funnel icon for the Filters button. */
+function FilterIcon(): ReactElement {
+  return (
+    <svg
+      className="size-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" />
+    </svg>
+  );
 }
