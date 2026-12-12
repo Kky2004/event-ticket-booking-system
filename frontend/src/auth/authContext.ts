@@ -16,9 +16,9 @@ export interface AuthContextValue {
    * @returns The logged-in user.
    * @throws {ApiError} If the API rejects the credentials or cannot be reached.
    */
-  login(input: LoginInput): Promise<User>;
+  login: (input: LoginInput) => Promise<User>;
   /** Clears the session. */
-  logout(): void;
+  logout: () => void;
 }
 
 /** Holds the auth state for the component tree; set by AuthProvider. */
