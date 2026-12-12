@@ -6,5 +6,10 @@ import type { ReactElement } from 'react';
  * @returns The page.
  */
 export function EventsPage(): ReactElement {
-  throw new Error('Not implemented');
+  return (
+    <section>
+      <h1 className="text-3xl font-bold">Upcoming events</h1>
+      <p className="mt-2 text-ink-600">Search and book events here soon.</p>
+    </section>
+  );
 }
