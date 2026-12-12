@@ -1,4 +1,4 @@
-import { ConflictError } from '../errors/httpErrors';
+import { emailTakenError } from '../errors/domainErrors';
 import type { User } from '../generated/prisma/client';
 import type { UserRepository } from '../repositories/user.repository';
 import { normalizeEmail } from '../utils/normalizeEmail';
@@ -36,7 +36,7 @@ export class AuthService {
   async register(input: RegisterInput): Promise<PublicUser> {
     const email = normalizeEmail(input.email);
     if (await this.users.findByEmail(email)) {
-      throw new ConflictError('EMAIL_TAKEN', 'An account with this email already exists');
+      throw emailTakenError();
     }
     const passwordHash = await this.passwordHasher.hash(input.password);
     const user = await this.users.create({ email, name: input.name, passwordHash });

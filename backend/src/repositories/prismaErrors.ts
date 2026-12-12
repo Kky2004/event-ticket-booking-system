@@ -1,0 +1,50 @@
+import { Prisma } from '../generated/prisma/client';
+
+type UnknownRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
+ * The violated constraint as reported by Prisma ORM 7 driver adapters, found at
+ * `meta.driverAdapterError.cause.constraint`: `{ fields: string[] }` or `{ index: string }`.
+ */
+function readConstraint(meta: unknown): UnknownRecord | undefined {
+  if (!isRecord(meta) || !isRecord(meta.driverAdapterError)) {
+    return undefined;
+  }
+  const cause = meta.driverAdapterError.cause;
+  return isRecord(cause) && isRecord(cause.constraint) ? cause.constraint : undefined;
+}
+
+/**
+ * Tells whether an error is a Prisma unique-constraint violation (P2002) on one specific
+ * model field. Anything it cannot positively identify returns false, so callers rethrow it.
+ *
+ * @param error - The caught error.
+ * @param model - Prisma model name, e.g. `User`.
+ * @param field - Field with the unique constraint, e.g. `email`.
+ * @returns True only for a P2002 whose constraint is that model's field.
+ */
+export function isUniqueViolationOn(error: unknown, model: string, field: string): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+    return false;
+  }
+  if (
+    isRecord(error.meta) &&
+    error.meta.modelName !== undefined &&
+    error.meta.modelName !== model
+  ) {
+    return false;
+  }
+  const constraint = readConstraint(error.meta);
+  if (constraint === undefined) {
+    return false;
+  }
+  if (Array.isArray(constraint.fields)) {
+    return constraint.fields.includes(field);
+  }
+  // Prisma's default name for a @unique index is <Model>_<field>_key.
+  return constraint.index === `${model}_${field}_key`;
+}
