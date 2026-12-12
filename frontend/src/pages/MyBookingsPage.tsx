@@ -8,6 +8,7 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { useLatestRequest } from '../hooks/useLatestRequest';
+import { useNow } from '../hooks/useNow';
 
 /**
  * The signed-in user's bookings, newest first (the API's order), with loading, empty and error
@@ -19,6 +20,7 @@ export function MyBookingsPage(): ReactElement {
   const api = useApi();
   const loadBookings = useCallback(() => api.bookings.listMine(), [api]);
   const { state, retry } = useLatestRequest<MyBooking[]>(loadBookings);
+  const now = useNow();
 
   return (
     <section aria-labelledby="bookings-heading">
@@ -40,14 +42,14 @@ export function MyBookingsPage(): ReactElement {
             </Button>
           </Alert>
         )}
-        {state.status === 'success' && <BookingList bookings={state.data} />}
+        {state.status === 'success' && <BookingList bookings={state.data} now={now} />}
       </div>
     </section>
   );
 }
 
 /** The list of booking cards, or the empty state. */
-function BookingList({ bookings }: { bookings: MyBooking[] }): ReactElement {
+function BookingList({ bookings, now }: { bookings: MyBooking[]; now: Date }): ReactElement {
   if (bookings.length === 0) {
     return (
       <div className="card py-12 text-center">
@@ -66,7 +68,7 @@ function BookingList({ bookings }: { bookings: MyBooking[] }): ReactElement {
     <ul aria-label="Bookings" className="space-y-4">
       {bookings.map((booking) => (
         <li key={booking.id}>
-          <BookingCard booking={booking} />
+          <BookingCard booking={booking} now={now} />
         </li>
       ))}
     </ul>

@@ -1,10 +1,12 @@
 import { useId } from 'react';
 import type { ReactElement } from 'react';
 import type { BookingStatus, MyBooking } from '../../api/types';
+import { canCancel } from '../../lib/bookingRules';
 import { cx } from '../../lib/cx';
 import { formatEventDate } from '../../lib/dates';
 import { formatPrice } from '../../lib/money';
 import { CATEGORY_STYLES } from '../events/categoryStyles';
+import { Button } from '../ui/Button';
 
 const STATUS_STYLES: Record<BookingStatus, { label: string; className: string }> = {
   CONFIRMED: { label: 'Confirmed', className: 'bg-success-50 text-success-700' },
@@ -15,19 +17,21 @@ const STATUS_STYLES: Record<BookingStatus, { label: string; className: string }>
 export interface BookingCardProps {
   booking: MyBooking;
   /** The current time, used to tell whether the event has started (from useNow). */
-  now?: Date;
+  now: Date;
   /** Called by the Cancel button. */
   onCancel?: (booking: MyBooking) => void;
 }
 
 /**
  * One booking on My Bookings: event name, venue and start, tickets, total, when it was booked
- * and its status. API text is rendered as plain text only.
+ * and its status. A confirmed booking whose event has not started offers "Cancel booking";
+ * otherwise the card says why not ("Cancelled on ..." or "Event started"). API text is
+ * rendered as plain text only.
  *
- * @param props - The booking.
+ * @param props - The booking, the current time and the Cancel handler.
  * @returns The card.
  */
-export function BookingCard({ booking }: BookingCardProps): ReactElement {
+export function BookingCard({ booking, now, onCancel }: BookingCardProps): ReactElement {
   const titleId = useId();
   const status = STATUS_STYLES[booking.status];
   const category = CATEGORY_STYLES[booking.event.category];
@@ -67,8 +71,32 @@ export function BookingCard({ booking }: BookingCardProps): ReactElement {
               <span className="tabular">{formatPrice(booking.totalPrice)}</span>
             </p>
           </div>
+          {canCancel(booking, now) ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-describedby={titleId}
+              onClick={() => {
+                onCancel?.(booking);
+              }}
+            >
+              Cancel booking
+            </Button>
+          ) : (
+            <p className="text-sm text-ink-500">{whyNotCancellable(booking)}</p>
+          )}
         </div>
       </div>
     </article>
   );
+}
+
+/** Why a booking offers no Cancel button: it is cancelled already, or its event has started. */
+function whyNotCancellable(booking: MyBooking): string {
+  if (booking.status === 'CANCELLED') {
+    return booking.cancelledAt === null
+      ? 'Cancelled'
+      : `Cancelled on ${formatEventDate(booking.cancelledAt)}`;
+  }
+  return 'Event started';
 }
