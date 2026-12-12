@@ -60,3 +60,50 @@ export interface MyBooking {
   cancelledAt: string | null;
   event: EventSummary;
 }
+
+/** A booking as returned by booking and cancelling (POST /events/:id/book, /bookings/:id/cancel). */
+export interface Booking {
+  id: string;
+  userId: string;
+  eventId: string;
+  tickets: number;
+  /** ticketPrice at booking time × tickets, at most 2 decimals. */
+  totalPrice: number;
+  status: BookingStatus;
+  bookedAt: string;
+  cancelledAt: string | null;
+}
+
+/** Body of POST /api/auth/register. */
+export interface RegisterInput {
+  email: string;
+  name: string;
+  password: string;
+}
+
+/** Body of POST /api/auth/login. */
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
+/** Response of POST /api/auth/login. */
+export interface LoginResult {
+  token: string;
+  user: User;
+}
+
+/** Body of POST /api/events (admin). */
+export interface EventInput {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: Category;
+  /** ISO 8601 with an offset, e.g. `2027-06-20T18:30:00.000Z`; must be in the future. */
+  dateTime: string;
+  ticketPrice: number;
+  seatsAvailable: number;
+}
+
+/** Body of PUT /api/events/:id (admin): any create field except seatsAvailable. */
+export type EventChanges = Partial<Omit<EventInput, 'seatsAvailable'>>;
