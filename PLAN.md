@@ -20,7 +20,7 @@ The repo holds only `CLAUDE.md` (no git yet, no code). This plan fixes the backe
 - **Errors:** `AppError(status, code, message)` + subclasses (`ValidationError` 400, `UnauthorizedError` 401, `ForbiddenError` 403, `NotFoundError` 404, `ConflictError` 409); one error middleware emits `{ "error": { "code", "message" } }`. Zod failures → 400 `VALIDATION_ERROR`; unknown errors → 500 `INTERNAL_ERROR`.
 - **Seat safety:** booking does `event.updateMany({ where: { id, seatsAvailable: { gte: tickets } }, data: { seatsAvailable: { decrement: tickets } } })` inside `prisma.$transaction`; `count === 0` → 400 and the booking insert never happens. Cancel increments seats and flips status in the same transaction.
 - **Money:** `ticketPrice` / `totalPrice` are `Decimal(10,2)`; serialised as numbers in JSON.
-- **Assumptions (flag if wrong):** register always creates `USER` (admin comes from a seed script); create requires a future `dateTime`; `PUT` is a partial update and does **not** change `seatsAvailable` (that's `add-seats`); deleting an event that has bookings → 409 `EVENT_HAS_BOOKINGS`; `GET /api/events` and search return only upcoming events, sorted by `dateTime` asc; name/venue search is case-insensitive "contains".
+- **Assumptions (flag if wrong):** register always creates `USER` (admin comes from a seed script); create requires a future `dateTime`; `PUT` is a partial update and does **not** change `seatsAvailable` (that's `add-seats`; a sent `seatsAvailable` is stripped); a `dateTime` sent in `PUT` must be in the future, but the other fields of an event that has already started may still be edited; deleting an event that has bookings → 409 `EVENT_HAS_BOOKINGS`; `GET /api/events` and search return only upcoming events, sorted by `dateTime` asc; name/venue search is case-insensitive "contains".
 
 ## Folder structure (backend/)
 ```
@@ -142,6 +142,7 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 19. `POST /api/events` duplicate code → 409 (integration, relies on DB unique too — map Prisma `P2002` → 409).
 20. `GET /api/events` returns only upcoming, sorted by dateTime asc; 401 without token.
 21. `PUT /api/events/:id` partial update → 200 (admin); 404 unknown id; 400 invalid id/body.
+    Order: auth (cycle 23) → `:id` format (400) → body (400, at least one known field) → service (404 `NOT_FOUND`, past `dateTime` 400). Editing other fields of an already-started event is allowed.
 22. update to another event's eventCode → 409; updating to its own code → 200.
 23. `PUT` → 401 / 403 for non-admin.
 24. `DELETE /api/events/:id` → 204; 404 unknown; 401/403.
