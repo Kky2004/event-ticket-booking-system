@@ -17,6 +17,24 @@ export interface BookingsApi {
  * @param http - The client from createHttpClient.
  * @returns The bookings API.
  */
-export function createBookingsApi(_http: AxiosInstance): BookingsApi {
-  throw new Error('Not implemented');
+export function createBookingsApi(http: AxiosInstance): BookingsApi {
+  return {
+    async book(eventId, tickets) {
+      const response = await http.post<{ booking: Booking }>(
+        `/events/${encodeURIComponent(eventId)}/book`,
+        { tickets },
+      );
+      return response.data.booking;
+    },
+    async listMine() {
+      const response = await http.get<{ bookings: MyBooking[] }>('/bookings/me');
+      return response.data.bookings;
+    },
+    async cancel(bookingId) {
+      const response = await http.post<{ booking: Booking }>(
+        `/bookings/${encodeURIComponent(bookingId)}/cancel`,
+      );
+      return response.data.booking;
+    },
+  };
 }

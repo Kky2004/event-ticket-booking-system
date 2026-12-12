@@ -25,6 +25,15 @@ export interface AuthApi {
  * @param http - The client from createHttpClient.
  * @returns The auth API.
  */
-export function createAuthApi(_http: AxiosInstance): AuthApi {
-  throw new Error('Not implemented');
+export function createAuthApi(http: AxiosInstance): AuthApi {
+  return {
+    async register(input) {
+      const response = await http.post<{ user: User }>('/auth/register', input);
+      return response.data.user;
+    },
+    async login(input) {
+      const response = await http.post<LoginResult>('/auth/login', input);
+      return { token: response.data.token, user: response.data.user };
+    },
+  };
 }

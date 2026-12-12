@@ -22,6 +22,43 @@ export interface EventsApi {
  * @param http - The client from createHttpClient.
  * @returns The events API.
  */
-export function createEventsApi(_http: AxiosInstance): EventsApi {
-  throw new Error('Not implemented');
+export function createEventsApi(http: AxiosInstance): EventsApi {
+  return {
+    async search(query) {
+      const response = await http.get<{ events: Event[] }>('/events/search', {
+        params: onlySetParams(query),
+      });
+      return response.data.events;
+    },
+    async create(input) {
+      const response = await http.post<{ event: Event }>('/events', input);
+      return response.data.event;
+    },
+    async update(id, changes) {
+      const response = await http.put<{ event: Event }>(eventPath(id), changes);
+      return response.data.event;
+    },
+    async remove(id) {
+      await http.delete(eventPath(id));
+    },
+    async addSeats(id, seats) {
+      const response = await http.post<{ event: Event }>(`${eventPath(id)}/add-seats`, { seats });
+      return response.data.event;
+    },
+  };
+}
+
+function eventPath(id: string): string {
+  return `/events/${encodeURIComponent(id)}`;
+}
+
+/** The query without undefined or empty values, so only real filters reach the URL. */
+function onlySetParams(query: EventSearchQuery): Record<string, string> {
+  const params: Record<string, string> = {};
+  for (const [key, value] of Object.entries(query)) {
+    if (typeof value === 'string' && value !== '') {
+      params[key] = value;
+    }
+  }
+  return params;
 }
