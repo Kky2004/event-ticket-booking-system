@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 import type { AxiosAdapter, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import type { TokenStorage } from '../auth/tokenStorage';
 import { toApiError } from './apiError';
@@ -44,9 +44,20 @@ export function createHttpClient(options: HttpClientOptions): AxiosInstance {
     return config;
   });
 
-  client.interceptors.response.use(undefined, (error: unknown) =>
-    Promise.reject(toApiError(error)),
-  );
+  client.interceptors.response.use(undefined, (error: unknown) => {
+    const apiError = toApiError(error);
+    const config = isAxiosError(error) ? error.config : undefined;
+    if (
+      apiError.status === 401 &&
+      config !== undefined &&
+      isApiRequest(client, config, baseURL) &&
+      !isLoginRequest(client, config, baseURL)
+    ) {
+      options.session.clear();
+      options.onUnauthorized();
+    }
+    return Promise.reject(apiError);
+  });
 
   return client;
 }
@@ -66,12 +77,41 @@ function isApiRequest(
   config: InternalAxiosRequestConfig,
   baseURL: string,
 ): boolean {
+  return apiRelativePath(client, config, baseURL) !== null;
+}
+
+/**
+ * POST <base>/auth/login, where a 401 means a wrong email or password rather than an expired
+ * session.
+ */
+function isLoginRequest(
+  client: AxiosInstance,
+  config: InternalAxiosRequestConfig,
+  baseURL: string,
+): boolean {
+  const apiPath = apiRelativePath(client, config, baseURL)?.replace(/\/+$/, '');
+  return config.method?.toLowerCase() === 'post' && apiPath === '/auth/login';
+}
+
+/**
+ * The request's path below the API base path ('' for the base itself), or null when the
+ * request does not go to the API (other origin, or a path outside the base after resolving
+ * `..` segments).
+ */
+function apiRelativePath(
+  client: AxiosInstance,
+  config: InternalAxiosRequestConfig,
+  baseURL: string,
+): string | null {
   const here = window.location.href;
   const target = new URL(client.getUri(config), here);
   const base = new URL(baseURL, here);
   const basePath = base.pathname.replace(/\/+$/, '');
-  return (
-    target.origin === base.origin &&
-    (target.pathname === basePath || target.pathname.startsWith(`${basePath}/`))
-  );
+  if (target.origin !== base.origin) {
+    return null;
+  }
+  if (target.pathname === basePath) {
+    return '';
+  }
+  return target.pathname.startsWith(`${basePath}/`) ? target.pathname.slice(basePath.length) : null;
 }
