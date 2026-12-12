@@ -10,11 +10,12 @@ import {
 } from '../validators/event.schemas';
 
 /**
- * Creates the events router: `POST /` for admins, `GET /` for any authenticated user, and
- * `PUT /:id` (still unguarded; cycle 23), which checks the id format before the body.
+ * Creates the events router: `POST /` and `PUT /:id` for admins, `GET /` for any
+ * authenticated user. PUT checks the id format before the body.
  * Guards are mounted per route, not router-wide: admin-only routes use authenticate then
- * requireAdmin, while read routes use authenticate only. Guards run before body validation,
- * so unauthenticated or non-admin callers get 401/403 regardless of the body.
+ * requireAdmin, while read routes use authenticate only. Guards run before id and body
+ * validation and before any lookup, so unauthenticated or non-admin callers get 401/403
+ * regardless of the id or body, and cannot probe which ids exist.
  *
  * @param controller - Event HTTP handlers.
  * @param authenticate - Middleware that requires a valid access token and sets `req.user`.
@@ -27,9 +28,10 @@ export function createEventRouter(
   const router = Router();
   router.post('/', authenticate, requireAdmin, validate(createEventSchema), controller.create);
   router.get('/', authenticate, controller.listUpcoming);
-  // Open until cycle 23 adds authenticate + requireAdmin (driven by failing tests first).
   router.put(
     '/:id',
+    authenticate,
+    requireAdmin,
     validateParams(eventIdParamsSchema),
     validate(updateEventSchema),
     controller.update,
