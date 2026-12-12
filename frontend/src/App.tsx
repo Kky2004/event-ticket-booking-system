@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { PublicOnly } from './auth/PublicOnly';
+import { RedirectAdmins } from './auth/RedirectAdmins';
 import { RequireAdmin } from './auth/RequireAdmin';
 import { RequireAuth } from './auth/RequireAuth';
 import { AppLayout } from './components/layout/AppLayout';
@@ -16,8 +17,8 @@ import { RegisterPage } from './pages/RegisterPage';
  * browser, renderWithProviders in tests).
  *
  * - /login, /register: public; a logged-in user is redirected away
- * - /: redirects to /events
- * - /events, /bookings: logged-in users, inside AppLayout
+ * - /: redirects to /events (an ADMIN then goes on to /admin/events)
+ * - /events, /bookings: logged-in USERs, inside AppLayout; an ADMIN is sent to /admin/events
  * - /admin/events: admins (others see the Forbidden page), inside AppLayout
  * - anything else: Not found
  *
@@ -33,8 +34,10 @@ export function App(): ReactElement {
       <Route path="/" element={<Navigate to="/events" replace />} />
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
-          <Route path="/events" element={<EventsPage />} />
-          <Route path="/bookings" element={<MyBookingsPage />} />
+          <Route element={<RedirectAdmins />}>
+            <Route path="/events" element={<EventsPage />} />
+            <Route path="/bookings" element={<MyBookingsPage />} />
+          </Route>
           <Route element={<RequireAdmin />}>
             <Route path="/admin/events" element={<AdminEventsPage />} />
           </Route>

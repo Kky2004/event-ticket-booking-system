@@ -17,7 +17,8 @@ const FIELDS = ['email', 'password'] as const;
 
 /**
  * The login form. Checks the fields like the backend, logs in through useAuth and then returns
- * the user to the page they came from (router state `from`) or to /events.
+ * the user to the page they came from (router state `from`) or to their start page (an ADMIN
+ * goes to /admin/events and never back to the user area).
  *
  * @returns The page.
  */
@@ -44,8 +45,8 @@ export function LoginPage(): ReactElement {
     setFormError(null);
     setPending(true);
     try {
-      await login({ email: values.email.trim(), password: values.password });
-      void navigate(redirectTarget(location.state), { replace: true });
+      const user = await login({ email: values.email.trim(), password: values.password });
+      void navigate(redirectTarget(location.state, user.role), { replace: true });
     } catch (error) {
       const apiError = toApiError(error);
       const placed = splitApiError(apiError, FIELDS);

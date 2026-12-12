@@ -726,6 +726,7 @@ Lines        : 98.8% ( 990/1002 )
 - An httpOnly cookie would keep the token away from scripts, but it needs backend changes (cookie issuing, CSRF protection).
 - The Bearer token is sent only while a session exists and only to the API base URL. Tokens and passwords are never logged or put in URLs.
 - A 401 from the API (other than a failed login) clears the session and sends the user to `/login` with "Your session has expired. Please log in again." After logging in, they return to the page they were on, including its search. The session also ends when the token's `exp` passes. A late 401 for a request sent with an older token never ends a newer session.
+- Admins use only the admin area: after login, and on `/`, `/events` or `/bookings`, an ADMIN goes to `/admin/events`, and their nav shows only the Admin link. This is a UI rule; the backend is unchanged and still lets any logged-in user, admins included, book.
 - The stored role only decides what the UI shows (the Admin link and page). The backend enforces it: a 403 shows "You need an admin account to do this." and does not log the user out.
 
 ### Known limitations

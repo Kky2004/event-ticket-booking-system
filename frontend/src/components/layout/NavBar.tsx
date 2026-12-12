@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import type { Role, User } from '../../api/types';
 import { useAuth } from '../../auth/authContext';
+import { ADMIN_HOME, homeFor } from '../../auth/redirect';
 import { cx } from '../../lib/cx';
 import { Button } from '../ui/Button';
 
@@ -16,23 +17,24 @@ const USER_LINKS: readonly NavItem[] = [
   { to: '/bookings', label: 'My Bookings' },
 ];
 
-const ADMIN_LINK: NavItem = { to: '/admin/events', label: 'Admin' };
+const ADMIN_LINKS: readonly NavItem[] = [{ to: ADMIN_HOME, label: 'Admin' }];
 
 const ROLE_LABELS: Record<Role, string> = { USER: 'User', ADMIN: 'Admin' };
 
 /**
- * The page links for a role. Admin is shown only to admins; the backend still checks the role
- * on every admin request.
+ * The page links for a role: a USER gets Events and My Bookings; an ADMIN, who uses only the
+ * admin area, gets just Admin. The backend still checks the role on every admin request.
  *
  * @param role - The signed-in user's role.
  * @returns The links in display order.
  */
 function linksFor(role: Role): readonly NavItem[] {
-  return role === 'ADMIN' ? [...USER_LINKS, ADMIN_LINK] : USER_LINKS;
+  return role === 'ADMIN' ? ADMIN_LINKS : USER_LINKS;
 }
 
 /**
- * The top bar: brand, page links (Admin only for admins), the user's name and role, Logout,
+ * The top bar: brand (to the role's start page), page links (Events and My Bookings for a
+ * USER, only Admin for an ADMIN), the user's name and role, Logout,
  * and a menu button that opens the same links on small screens.
  *
  * @returns The navigation bar.
@@ -71,7 +73,7 @@ export function NavBar(): ReactElement {
       <div className="page flex h-16 items-center justify-between gap-4">
         <nav aria-label="Main" className="flex flex-1 items-center justify-between gap-6">
           <Link
-            to="/events"
+            to={homeFor(user?.role ?? 'USER')}
             className="focus-ring rounded-lg font-display text-lg font-bold text-brand-700"
           >
             Event Tickets
