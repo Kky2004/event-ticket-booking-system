@@ -8,7 +8,7 @@ import { EventCard } from '../components/events/EventCard';
 import { SearchFilters } from '../components/events/SearchFilters';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
-import { Spinner } from '../components/ui/Spinner';
+import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { Toast } from '../components/ui/Toast';
 import { useEventSearch } from '../hooks/useEventSearch';
 import type { EventSearchState } from '../hooks/useEventSearch';
@@ -94,9 +94,7 @@ export function EventsPage(): ReactElement {
           </div>
         )}
         {state.status === 'loading' && (
-          <div className="flex justify-center py-16">
-            <Spinner label="Loading events" className="size-8 text-brand-600" />
-          </div>
+          <LoadingSkeleton label="Loading events" layout="event-grid" />
         )}
         {state.status === 'error' && serverErrors !== null && (
           <SearchError

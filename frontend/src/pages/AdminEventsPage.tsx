@@ -8,7 +8,7 @@ import { DeleteEventDialog } from '../components/admin/DeleteEventDialog';
 import { EventFormDialog } from '../components/admin/EventFormDialog';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
-import { Spinner } from '../components/ui/Spinner';
+import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { Toast } from '../components/ui/Toast';
 import { useFocusRequest } from '../hooks/useFocusRequest';
 import { useLatestRequest } from '../hooks/useLatestRequest';
@@ -117,9 +117,7 @@ export function AdminEventsPage(): ReactElement {
       </div>
       <div className="mt-8">
         {state.status === 'loading' && (
-          <div className="flex justify-center py-16">
-            <Spinner label="Loading events" className="size-8 text-brand-600" />
-          </div>
+          <LoadingSkeleton label="Loading events" layout="table-rows" />
         )}
         {state.status === 'error' && (
           <Alert tone="error" title="Could not load events">

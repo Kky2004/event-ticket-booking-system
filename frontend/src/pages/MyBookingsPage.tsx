@@ -7,7 +7,7 @@ import { BookingCard } from '../components/bookings/BookingCard';
 import { CancelBookingDialog } from '../components/bookings/CancelBookingDialog';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
-import { Spinner } from '../components/ui/Spinner';
+import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { Toast } from '../components/ui/Toast';
 import { useLatestRequest } from '../hooks/useLatestRequest';
 import { useFocusRequest } from '../hooks/useFocusRequest';
@@ -60,9 +60,7 @@ export function MyBookingsPage(): ReactElement {
       <p className="mt-2 text-ink-600">Your tickets, newest first.</p>
       <div className="mt-8">
         {state.status === 'loading' && (
-          <div className="flex justify-center py-16">
-            <Spinner label="Loading bookings" className="size-8 text-brand-600" />
-          </div>
+          <LoadingSkeleton label="Loading bookings" layout="booking-list" />
         )}
         {state.status === 'error' && (
           <Alert tone="error" title="Could not load your bookings">
