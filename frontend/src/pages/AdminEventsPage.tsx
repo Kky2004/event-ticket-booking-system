@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useApi } from '../api/apiContext';
 import type { Event } from '../api/types';
+import { AddSeatsDialog } from '../components/admin/AddSeatsDialog';
 import { AdminEventList } from '../components/admin/AdminEventList';
 import { DeleteEventDialog } from '../components/admin/DeleteEventDialog';
 import { EventFormDialog } from '../components/admin/EventFormDialog';
@@ -11,7 +12,13 @@ import { Spinner } from '../components/ui/Spinner';
 import { Toast } from '../components/ui/Toast';
 import { useLatestRequest } from '../hooks/useLatestRequest';
 
-const doNothing = (): void => undefined;
+/** Events changed here (e.g. new seat counts), shown until the list they apply to is replaced. */
+interface LocalUpdates {
+  list: readonly Event[];
+  byId: ReadonlyMap<string, Event>;
+}
+
+const seatsText = (count: number): string => `${String(count)} ${count === 1 ? 'seat' : 'seats'}`;
 
 /**
  * Admin event management: the upcoming events (GET /events/search with no filters) as a table
@@ -27,6 +34,8 @@ export function AdminEventsPage(): ReactElement {
   /** The open form: 'new' for create, an event for edit, null when closed. */
   const [form, setForm] = useState<Event | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Event | null>(null);
+  const [addingSeats, setAddingSeats] = useState<Event | null>(null);
+  const [updates, setUpdates] = useState<LocalUpdates | null>(null);
   /** Events deleted here, hidden at once while the list reloads. */
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
@@ -49,8 +58,31 @@ export function AdminEventsPage(): ReactElement {
     refresh();
   }
 
+  /** After seats were added: show the new count at once, confirm it, and reload in place. */
+  function handleSeatsAdded(updated: Event, seatsAdded: number): void {
+    setAddingSeats(null);
+    if (state.status === 'success') {
+      const list = state.data;
+      setUpdates((current) => {
+        const byId = new Map(current?.list === list ? current.byId : []);
+        byId.set(updated.id, updated);
+        return { list, byId };
+      });
+    }
+    setToast(
+      `Added ${seatsText(seatsAdded)} to ${updated.name}. It now has ${seatsText(updated.seatsAvailable)}.`,
+    );
+    refresh();
+  }
+
   const events =
-    state.status === 'success' ? state.data.filter((event) => !deletedIds.has(event.id)) : [];
+    state.status === 'success'
+      ? state.data
+          .filter((event) => !deletedIds.has(event.id))
+          .map((event) =>
+            updates?.list === state.data ? (updates.byId.get(event.id) ?? event) : event,
+          )
+      : [];
 
   return (
     <section aria-labelledby="admin-heading">
@@ -96,7 +128,7 @@ export function AdminEventsPage(): ReactElement {
             <AdminEventList
               events={events}
               onEdit={setForm}
-              onAddSeats={doNothing}
+              onAddSeats={setAddingSeats}
               onDelete={setDeleting}
             />
           ))}
@@ -122,6 +154,16 @@ export function AdminEventsPage(): ReactElement {
           onDeleted={() => {
             handleDeleted(deleting);
           }}
+          onMissing={refresh}
+        />
+      )}
+      {addingSeats !== null && (
+        <AddSeatsDialog
+          event={addingSeats}
+          onClose={() => {
+            setAddingSeats(null);
+          }}
+          onAdded={handleSeatsAdded}
           onMissing={refresh}
         />
       )}

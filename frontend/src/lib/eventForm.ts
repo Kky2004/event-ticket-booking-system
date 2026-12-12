@@ -237,3 +237,31 @@ export function changedFields(event: Event, values: EventFormValues): EventChang
   }
   return changes;
 }
+
+/** The result of checking "Seats to add": the number, or why it is not valid. */
+export type SeatsToAddCheck = { seats: number } | { error: string };
+
+/**
+ * Checks the number of seats to add like the backend: a whole number from 1 to 2,147,483,647,
+ * and the event's new total must not go past 2,147,483,647.
+ *
+ * @param value - The typed value.
+ * @param seatsAvailable - The event's current seats.
+ * @returns The number to send, or the error message.
+ */
+export function checkSeatsToAdd(value: string, seatsAvailable: number): SeatsToAddCheck {
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return { error: 'Seats to add is required' };
+  }
+  const seats = Number(trimmed);
+  if (!WHOLE_NUMBER.test(trimmed) || seats < 1 || seats > EVENT_LIMITS.seatsAvailableMax) {
+    return {
+      error: `Seats must be a whole number from 1 to ${String(EVENT_LIMITS.seatsAvailableMax)}`,
+    };
+  }
+  if (seatsAvailable + seats > EVENT_LIMITS.seatsAvailableMax) {
+    return { error: 'Adding these seats would exceed the maximum number of seats for an event' };
+  }
+  return { seats };
+}
