@@ -2,6 +2,8 @@ import request from 'supertest';
 import type { Express } from 'express';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { createApp } from '../../src/app';
+import { systemClock } from '../../src/lib/clock';
+import { PrismaEventRepository } from '../../src/repositories/prismaEvent.repository';
 import { PrismaUserRepository } from '../../src/repositories/prismaUser.repository';
 import { createTestApp } from '../helpers/app';
 import { BarrierPasswordHasher } from '../helpers/fakes/barrierPasswordHasher';
@@ -52,6 +54,8 @@ describe('POST /api/auth/register with an email that is already taken', () => {
       users: new PrismaUserRepository(prisma),
       passwordHasher: new BarrierPasswordHasher(2),
       tokenService: new FakeTokenService(),
+      events: new PrismaEventRepository(prisma),
+      clock: systemClock,
     });
     const registerRacing = () =>
       request(racingApp)

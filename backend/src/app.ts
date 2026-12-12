@@ -3,6 +3,8 @@ import type { Express } from 'express';
 import { createAuthController } from './controllers/auth.controller';
 import { createErrorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
+import type { Clock } from './lib/clock';
+import type { EventRepository } from './repositories/event.repository';
 import type { UserRepository } from './repositories/user.repository';
 import { createAuthRouter } from './routes/auth.routes';
 import { createHealthRouter } from './routes/health.routes';
@@ -15,6 +17,8 @@ export interface AppDeps {
   users: UserRepository;
   passwordHasher: PasswordHasher;
   tokenService: TokenService;
+  events: EventRepository;
+  clock: Clock;
 }
 
 /**

@@ -6,6 +6,7 @@ import { createApp } from '../../src/app';
 import { loadConfig } from '../../src/config/env';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { systemClock } from '../../src/lib/clock';
+import { PrismaEventRepository } from '../../src/repositories/prismaEvent.repository';
 import { PrismaUserRepository } from '../../src/repositories/prismaUser.repository';
 import { BcryptPasswordHasher } from '../../src/services/security/bcryptPasswordHasher';
 import { JwtTokenService } from '../../src/services/security/tokenService';
@@ -29,6 +30,8 @@ describe('POST /api/auth/login', () => {
       users: new PrismaUserRepository(prisma),
       passwordHasher,
       tokenService: new JwtTokenService(config.jwtSecret, config.jwtExpiresIn, systemClock),
+      events: new PrismaEventRepository(prisma),
+      clock: systemClock,
     });
   });
 
