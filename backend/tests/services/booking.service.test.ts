@@ -363,3 +363,141 @@ describe('BookingService.book seats available', () => {
     });
   });
 });
+
+describe('BookingService.book unknown event', () => {
+  it('rejects with a 404 NOT_FOUND error', async () => {
+    const { service } = setup();
+
+    const error = await failedBook(service, {
+      userId: USER_ID,
+      eventId: 'no-such-event',
+      tickets: 1,
+    });
+
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({ statusCode: 404, code: 'NOT_FOUND', message: 'Event not found' });
+  });
+
+  it('never calls repository book and stores no booking', async () => {
+    const { bookings, service } = setup();
+    const book = jest.spyOn(bookings, 'book');
+
+    await failedBook(service, { userId: USER_ID, eventId: 'no-such-event', tickets: 1 });
+
+    expect(book).not.toHaveBeenCalled();
+    expect(bookings.bookings).toHaveLength(0);
+  });
+
+  describe('when the event is deleted between the read and the write', () => {
+    /** Right after the service reads the event, it is deleted, so the write finds no event. */
+    async function setupDeletedRace() {
+      const context = setup();
+      const { events } = context;
+      const event = await events.create(eventData({ seatsAvailable: 10 }));
+      const readEvent = events.findById.bind(events);
+      jest.spyOn(events, 'findById').mockImplementationOnce(async (id) => {
+        const snapshot = await readEvent(id);
+        await events.delete(event.id);
+        return snapshot;
+      });
+      return { ...context, event };
+    }
+
+    it('rejects with the same 404 NOT_FOUND error from the repository', async () => {
+      const { event, service } = await setupDeletedRace();
+
+      const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 3 });
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Event not found',
+      });
+    });
+
+    it('stores no booking', async () => {
+      const { bookings, event, service } = await setupDeletedRace();
+
+      await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 3 });
+
+      expect(bookings.bookings).toHaveLength(0);
+    });
+  });
+});
+
+describe('BookingService.book started events', () => {
+  const STARTED: readonly (readonly [string, Date])[] = [
+    ['exactly at start (dateTime == now)', NOW],
+    ['one second after start', new Date(NOW.getTime() - 1000)],
+    ['long past', new Date('2026-01-01T00:00:00.000Z')],
+  ];
+
+  describe.each(STARTED)('%s', (_label, dateTime) => {
+    it('rejects with a 400 EVENT_ALREADY_STARTED error', async () => {
+      const { events, service } = setup();
+      const event = await events.create(eventData({ dateTime }));
+
+      const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 1 });
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        code: 'EVENT_ALREADY_STARTED',
+        message: 'This event has already started',
+      });
+    });
+
+    it('never calls repository book', async () => {
+      const { events, bookings, service } = setup();
+      const event = await events.create(eventData({ dateTime }));
+      const book = jest.spyOn(bookings, 'book');
+
+      await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 1 });
+
+      expect(book).not.toHaveBeenCalled();
+    });
+
+    it('stores no booking and leaves seats unchanged', async () => {
+      const { events, bookings, service } = setup();
+      const event = await events.create(eventData({ dateTime, seatsAvailable: 10 }));
+
+      await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 1 });
+
+      expect(bookings.bookings).toHaveLength(0);
+      expect((await events.findById(event.id))?.seatsAvailable).toBe(10);
+    });
+  });
+
+  it('accepts an event that starts one second from now', async () => {
+    const { events, service } = setup();
+    const event = await events.create(
+      eventData({ dateTime: new Date(NOW.getTime() + 1000), seatsAvailable: 10 }),
+    );
+
+    const booking = await service
+      .book({ userId: USER_ID, eventId: event.id, tickets: 1 })
+      .catch(() => undefined);
+
+    expect(booking?.tickets).toBe(1);
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(9);
+  });
+
+  it('checks started before seats: a started sold-out event -> EVENT_ALREADY_STARTED', async () => {
+    const { events, service } = setup();
+    const event = await events.create(eventData({ dateTime: NOW, seatsAvailable: 0 }));
+
+    const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 1 });
+
+    expect(error).toMatchObject({ statusCode: 400, code: 'EVENT_ALREADY_STARTED' });
+  });
+
+  it('checks the ticket format first: invalid tickets on a started event -> INVALID_TICKETS', async () => {
+    const { events, service } = setup();
+    const event = await events.create(eventData({ dateTime: NOW }));
+
+    const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 0 });
+
+    expect(error).toMatchObject({ statusCode: 400, code: 'INVALID_TICKETS' });
+  });
+});

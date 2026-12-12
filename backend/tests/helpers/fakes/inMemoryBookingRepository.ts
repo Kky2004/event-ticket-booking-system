@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { insufficientSeatsError } from '../../../src/errors/domainErrors';
+import { eventNotFoundError, insufficientSeatsError } from '../../../src/errors/domainErrors';
 import type { Booking } from '../../../src/generated/prisma/client';
 import { BookingStatus } from '../../../src/generated/prisma/enums';
 import type { BookingRepository, NewBooking } from '../../../src/repositories/booking.repository';
@@ -17,14 +17,15 @@ export class InMemoryBookingRepository implements BookingRepository {
   constructor(private readonly events: InMemoryEventRepository) {}
 
   /**
-   * Same contract as the Prisma version: seats and booking change together or not at all;
-   * too few seats at write time rejects with insufficientSeatsError().
+   * Same contract as the Prisma version: seats and booking change together or not at all.
+   * At write time, an unknown (e.g. just deleted) event rejects with eventNotFoundError() and
+   * too few seats with insufficientSeatsError().
    */
   book(data: NewBooking): Promise<Booking> {
     const index = this.events.events.findIndex((event) => event.id === data.eventId);
     const event = this.events.events[index];
     if (event === undefined) {
-      return Promise.reject(new Error(`fake: no event with id ${data.eventId}`));
+      return Promise.reject(eventNotFoundError());
     }
     if (event.seatsAvailable < data.tickets) {
       return Promise.reject(insufficientSeatsError());

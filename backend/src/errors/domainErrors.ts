@@ -110,3 +110,12 @@ export function insufficientSeatsError(): BadRequestError {
   const message = 'Not enough seats available for this booking';
   return new BadRequestError('INSUFFICIENT_SEATS', message, [{ path: 'tickets', message }]);
 }
+
+/**
+ * Not implemented yet (RED stub).
+ *
+ * @returns A placeholder error.
+ */
+export function eventAlreadyStartedError(): BadRequestError {
+  return new BadRequestError('NOT_IMPLEMENTED', 'Not implemented');
+}
