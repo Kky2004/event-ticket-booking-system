@@ -1,9 +1,12 @@
 import express from 'express';
 import type { Express } from 'express';
+import { createAuthController } from './controllers/auth.controller';
 import { createErrorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
 import type { UserRepository } from './repositories/user.repository';
+import { createAuthRouter } from './routes/auth.routes';
 import { createHealthRouter } from './routes/health.routes';
+import { AuthService } from './services/auth.service';
 import type { PasswordHasher } from './services/security/passwordHasher';
 
 /** Adapters the app needs; built by server.ts (or by tests). */
@@ -16,14 +19,17 @@ export interface AppDeps {
  * Builds the Express application without starting a server, so tests can drive it
  * with Supertest and `server.ts` can call `listen`.
  *
- * @param _deps - The adapters to wire into services (not used yet: RED stub).
+ * @param deps - The adapters to wire into services.
  * @returns The configured Express app.
  */
-export function createApp(_deps: AppDeps): Express {
+export function createApp(deps: AppDeps): Express {
+  const authService = new AuthService(deps.users, deps.passwordHasher);
+
   const app = express();
   app.use(express.json());
 
   app.use('/api', createHealthRouter());
+  app.use('/api/auth', createAuthRouter(createAuthController(authService)));
 
   app.use(notFoundHandler);
   app.use(

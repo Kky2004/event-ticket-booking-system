@@ -8,6 +8,10 @@ describe('test database setup', () => {
     prisma = createTestPrismaClient();
   });
 
+  beforeEach(async () => {
+    await resetDb(prisma);
+  });
+
   afterAll(async () => {
     await prisma.$disconnect();
   });

@@ -5,6 +5,8 @@
   "description": "Event Ticket Booking System API (Express + TypeScript + Prisma)",
   "main": "dist/server.js",
   "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",

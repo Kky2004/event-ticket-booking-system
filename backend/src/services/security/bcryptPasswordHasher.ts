@@ -1,11 +1,15 @@
+import bcrypt from 'bcryptjs';
 import type { PasswordHasher } from './passwordHasher';
 
-/** Not implemented yet (RED stub). */
+/** PasswordHasher using bcrypt (pure-JS bcryptjs, so no native build step on Windows). */
 export class BcryptPasswordHasher implements PasswordHasher {
-  // eslint-disable-next-line @typescript-eslint/no-useless-constructor, @typescript-eslint/no-empty-function -- RED stub, replaced in GREEN
-  constructor(_rounds: number) {}
+  /**
+   * @param rounds - bcrypt cost factor (BCRYPT_ROUNDS); each +1 doubles the work.
+   */
+  constructor(private readonly rounds: number) {}
 
-  hash(_plain: string): Promise<string> {
-    return Promise.reject(new Error('Not implemented'));
+  /** @inheritdoc */
+  hash(plain: string): Promise<string> {
+    return bcrypt.hash(plain, this.rounds);
   }
 }
