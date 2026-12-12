@@ -126,6 +126,8 @@ function searchText(label: string) {
 export const searchEventsQuerySchema = z.object({
   name: searchText('Name').optional(),
   venue: searchText('Venue').optional(),
+  /** Exact, uppercase enum value as on create; anything else (repeats too) lists the values. */
+  category: z.enum(Category, { error: categoryMessage }).optional(),
 });
 
 /** The parsed search query, as validateQuery stores it in `res.locals.query`. */

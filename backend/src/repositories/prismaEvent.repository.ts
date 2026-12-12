@@ -103,7 +103,8 @@ function toDomainWriteError(error: unknown): unknown {
 
 /**
  * Turns search filters into Prisma where-conditions, one per filter given; the caller combines
- * them with AND. name and venue become case-insensitive "contains" conditions on escaped text.
+ * them with AND. name and venue become case-insensitive "contains" conditions on escaped text;
+ * category is an exact match.
  */
 function toFilterConditions(filters: EventSearchFilters): Prisma.EventWhereInput[] {
   const conditions: Prisma.EventWhereInput[] = [];
@@ -112,6 +113,9 @@ function toFilterConditions(filters: EventSearchFilters): Prisma.EventWhereInput
   }
   if (filters.venue !== undefined) {
     conditions.push({ venue: { contains: escapeLikePattern(filters.venue), mode: 'insensitive' } });
+  }
+  if (filters.category !== undefined) {
+    conditions.push({ category: filters.category });
   }
   return conditions;
 }
