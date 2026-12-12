@@ -94,6 +94,20 @@ describe('AdminEventsPage: delete an event', () => {
     expect(tableText()).not.toContain('Rock Night');
   });
 
+  it('moves focus to the page heading, since the deleted row is gone', async () => {
+    const api = apiListing([rockNight, summit], [summit]);
+    api.events.remove.mockResolvedValue(undefined);
+    const { user } = await openDelete(api);
+
+    await user.click(confirmDelete());
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'Manage events' });
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+    });
+    expect(heading).toHaveAttribute('tabindex', '-1');
+  });
+
   it('disables "Delete event" while deleting, so a second click sends nothing', async () => {
     const request = deferred<undefined>();
     const api = apiListing([rockNight, summit], [summit]);

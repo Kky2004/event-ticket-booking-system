@@ -135,6 +135,31 @@ describe('MyBookingsPage: cancelling', () => {
       expect(screen.getByRole('article', { name: 'Rock Night' })).toHaveTextContent('Cancelled');
     });
 
+    it("moves focus to the cancelled booking's title, which keeps it after the reload", async () => {
+      const reload = deferred<MyBooking[]>();
+      const api = apiListing([rockNight]);
+      api.bookings.listMine.mockReturnValueOnce(reload.promise);
+      api.bookings.cancel.mockResolvedValue(cancelledBooking());
+      const { user, card } = await openCancel(api);
+
+      await user.click(yesCancel());
+
+      const title = within(card).getByRole('heading', { level: 2, name: 'Rock Night' });
+      await waitFor(() => {
+        expect(title).toHaveFocus();
+      });
+      expect(title).toHaveAttribute('tabindex', '-1');
+      await act(async () => {
+        reload.resolve([{ ...rockNight, status: 'CANCELLED', cancelledAt: CANCELLED_AT }]);
+        await reload.promise;
+      });
+      expect(
+        within(screen.getByRole('article', { name: 'Rock Night' })).getByRole('heading', {
+          level: 2,
+        }),
+      ).toHaveFocus();
+    });
+
     it('disables "Yes, cancel" while cancelling, so a second click sends nothing', async () => {
       const request = deferred<Booking>();
       const api = apiListing([rockNight], [rockNight]);
