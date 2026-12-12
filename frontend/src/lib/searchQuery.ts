@@ -51,7 +51,8 @@ export const SEARCH_TEXT_MAX_LENGTH = 200;
 /** Prices must be below this, as the backend's Decimal(10,2) column. */
 const PRICE_EXCLUSIVE_MAX_CENTS = 100_000_000 * 100;
 
-const FIELD_ORDER: readonly FilterField[] = [
+/** Every filter field, in form (and URL) order. */
+export const FILTER_FIELDS: readonly FilterField[] = [
   'name',
   'venue',
   'category',
@@ -103,7 +104,7 @@ export function filtersFromParams(params: URLSearchParams): SearchFilters {
  */
 export function filtersToParams(filters: SearchFilters): URLSearchParams {
   const params = new URLSearchParams();
-  for (const field of FIELD_ORDER) {
+  for (const field of FILTER_FIELDS) {
     const value = filters[field].trim();
     if (value !== '') {
       params.set(field, value);

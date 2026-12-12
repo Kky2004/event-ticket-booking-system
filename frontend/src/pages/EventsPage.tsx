@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import type { ApiError } from '../api/apiError';
 import type { Event } from '../api/types';
 import { EventCard } from '../components/events/EventCard';
 import { SearchFilters } from '../components/events/SearchFilters';
@@ -8,12 +9,22 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { useEventSearch } from '../hooks/useEventSearch';
-import { filtersFromParams, filtersToParams, toApiQuery } from '../lib/searchQuery';
-import type { SearchFilters as Filters } from '../lib/searchQuery';
+import { splitApiError } from '../lib/fieldErrors';
+import {
+  FILTER_FIELDS,
+  filtersFromParams,
+  filtersToParams,
+  toApiQuery,
+  validateFilters,
+} from '../lib/searchQuery';
+import type { FilterErrors, SearchFilters as Filters } from '../lib/searchQuery';
+
+const NO_ERRORS: FilterErrors = {};
 
 /**
- * The upcoming events dashboard: reads the filters from the URL, loads the matching events
- * and shows them as a responsive grid of cards, with loading, empty and error states.
+ * The upcoming events dashboard: reads the filters from the URL, checks them, loads the
+ * matching events and shows them as a responsive grid of cards, with loading, empty and error
+ * states. Invalid filters in the URL are shown on the form and nothing is requested.
  *
  * @returns The page.
  */
@@ -21,9 +32,12 @@ export function EventsPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
   const paramsKey = searchParams.toString();
   const filters = useMemo(() => filtersFromParams(new URLSearchParams(paramsKey)), [paramsKey]);
-  const query = useMemo(() => toApiQuery(filters), [filters]);
+  const urlErrors = useMemo(() => validateFilters(filters), [filters]);
+  const urlValid = Object.keys(urlErrors).length === 0;
+  const query = useMemo(() => (urlValid ? toApiQuery(filters) : null), [filters, urlValid]);
   const hasFilters = filtersToParams(filters).size > 0;
   const { state, retry } = useEventSearch(query);
+  const serverErrors = state.status === 'error' ? filterErrorsFrom(state.error) : null;
 
   /** New filters go to the URL (which starts the search); unchanged ones search again. */
   function handleSearch(next: Filters): void {
@@ -48,25 +62,77 @@ export function EventsPage(): ReactElement {
       </h1>
       <p className="mt-2 text-ink-600">Find concerts, conferences, sports and theatre near you.</p>
       <div className="mt-6">
-        <SearchFilters initial={filters} onSearch={handleSearch} onReset={handleReset} />
+        <SearchFilters
+          initial={filters}
+          errors={urlValid ? (serverErrors?.fieldErrors ?? NO_ERRORS) : urlErrors}
+          onSearch={handleSearch}
+          onReset={handleReset}
+        />
       </div>
       <div className="mt-8">
+        {state.status === 'idle' && (
+          <div className="card py-12 text-center text-ink-700">
+            Fix the highlighted filters to see events.
+          </div>
+        )}
         {state.status === 'loading' && (
           <div className="flex justify-center py-16">
             <Spinner label="Loading events" className="size-8 text-brand-600" />
           </div>
         )}
-        {state.status === 'error' && (
-          <Alert tone="error" title="Could not load events">
-            <p>{state.message}</p>
-            <Button variant="secondary" size="sm" className="mt-3" onClick={retry}>
-              Retry
-            </Button>
-          </Alert>
+        {state.status === 'error' && serverErrors !== null && (
+          <SearchError
+            invalidFilters={serverErrors.invalidFilters}
+            message={serverErrors.message}
+            onRetry={retry}
+          />
         )}
         {state.status === 'success' && <Results events={state.events} hasFilters={hasFilters} />}
       </div>
     </section>
+  );
+}
+
+/** A failed search, split into errors for the filter fields and the alert text. */
+interface FilterErrorView {
+  fieldErrors: FilterErrors;
+  /** True for VALIDATION_ERROR: the filters must change, so Retry is not offered. */
+  invalidFilters: boolean;
+  message: string | null;
+}
+
+function filterErrorsFrom(error: ApiError): FilterErrorView {
+  if (error.code !== 'VALIDATION_ERROR') {
+    return { fieldErrors: NO_ERRORS, invalidFilters: false, message: error.message };
+  }
+  const split = splitApiError(error, FILTER_FIELDS);
+  return { fieldErrors: split.fieldErrors, invalidFilters: true, message: split.formError };
+}
+
+/** The alert for a failed search: Retry for other failures, a hint for invalid filters. */
+function SearchError({
+  invalidFilters,
+  message,
+  onRetry,
+}: {
+  invalidFilters: boolean;
+  message: string | null;
+  onRetry: () => void;
+}): ReactElement {
+  if (invalidFilters) {
+    return (
+      <Alert tone="error" title="Could not search">
+        {message ?? 'Some filters are not valid. Fix the highlighted fields.'}
+      </Alert>
+    );
+  }
+  return (
+    <Alert tone="error" title="Could not load events">
+      <p>{message}</p>
+      <Button variant="secondary" size="sm" className="mt-3" onClick={onRetry}>
+        Retry
+      </Button>
+    </Alert>
   );
 }
 
@@ -93,10 +159,8 @@ function Results({ events, hasFilters }: { events: Event[]; hasFilters: boolean 
       </p>
       <ul aria-label="Events" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {events.map((event) => (
-          <li key={event.id} className="flex">
-            <div className="w-full">
-              <EventCard event={event} />
-            </div>
+          <li key={event.id}>
+            <EventCard event={event} />
           </li>
         ))}
       </ul>
