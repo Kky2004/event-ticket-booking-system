@@ -453,3 +453,106 @@ describe('PrismaEventRepository.search by price range (test database)', () => {
     expect(await searchedCodes({ minPrice: decimal('60'), maxPrice: decimal('70') })).toEqual([]);
   });
 });
+
+/**
+ * All filters together: a row is returned only if it is after `after` AND matches name, venue,
+ * category, from/to and minPrice/maxPrice. Each MISS-* row fails exactly one of them.
+ */
+describe('PrismaEventRepository.search with every filter combined (test database)', () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const decimal = (value: string) => new Prisma.Decimal(value);
+  let prisma: PrismaClient;
+  let repository: PrismaEventRepository;
+
+  beforeAll(() => {
+    prisma = createTestPrismaClient();
+    repository = new PrismaEventRepository(prisma);
+  });
+
+  beforeEach(async () => {
+    await resetDb(prisma);
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  /** AFTER plus `hours` (negative for earlier). */
+  function at(hours: number): Date {
+    return new Date(AFTER.getTime() + hours * HOUR_MS);
+  }
+
+  const allFilters: EventSearchFilters = {
+    name: 'rock',
+    venue: 'arena',
+    category: Category.CONCERT,
+    from: at(10),
+    to: at(20),
+    minPrice: decimal('19.99'),
+    maxPrice: decimal('49.99'),
+  };
+
+  /** Inserts a row that matches allFilters, with the given fields changed. */
+  async function store(
+    eventCode: string,
+    changes: {
+      name?: string;
+      venue?: string;
+      category?: Category;
+      dateTime?: Date;
+      price?: string;
+    },
+  ): Promise<void> {
+    await makeEvent(prisma, {
+      eventCode,
+      name: changes.name ?? 'Rock Night',
+      venue: changes.venue ?? 'City Arena',
+      category: changes.category ?? Category.CONCERT,
+      dateTime: changes.dateTime ?? at(15),
+      ticketPrice: decimal(changes.price ?? '25.00'),
+    });
+  }
+
+  async function storeMatchesAndNearMisses(): Promise<void> {
+    // Inserted latest first, so the expected order proves the sort.
+    await store('MATCH-LATE', {
+      name: 'ROCK Legends',
+      venue: 'Arena North',
+      dateTime: at(20),
+      price: '49.99',
+    });
+    await store('MATCH-EARLY', { dateTime: at(10), price: '19.99' });
+    await store('MISS-NAME', { name: 'Jazz Night' });
+    await store('MISS-VENUE', { venue: 'Blue Hall' });
+    await store('MISS-CATEGORY', { category: Category.SPORTS });
+    await store('MISS-BEFORE-FROM', { dateTime: new Date(at(10).getTime() - SECOND_MS) });
+    await store('MISS-AFTER-TO', { dateTime: new Date(at(20).getTime() + SECOND_MS) });
+    await store('MISS-BELOW-MIN', { price: '19.98' });
+    await store('MISS-ABOVE-MAX', { price: '50.00' });
+  }
+
+  async function searchedCodes(filters: EventSearchFilters): Promise<string[] | undefined> {
+    const found = await repository.search(filters, AFTER).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  it('returns only the rows matching every filter, sorted by dateTime', async () => {
+    await storeMatchesAndNearMisses();
+
+    expect(await searchedCodes(allFilters)).toEqual(['MATCH-EARLY', 'MATCH-LATE']);
+  });
+
+  it('excludes a row at or before `after` that matches every filter (from earlier)', async () => {
+    await store('MISS-AT-AFTER', { dateTime: new Date(AFTER) });
+    await store('MISS-EARLIER', { dateTime: at(-1) });
+    await store('MATCH', { dateTime: at(1) });
+
+    expect(await searchedCodes({ ...allFilters, from: at(-5) })).toEqual(['MATCH']);
+  });
+
+  it('returns an empty list when no row matches all filters', async () => {
+    await storeMatchesAndNearMisses();
+
+    expect(await searchedCodes({ ...allFilters, category: Category.THEATRE })).toEqual([]);
+  });
+});

@@ -156,6 +156,15 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 30. `minPrice` / `maxPrice`; `min > max` → 400; non-numeric → 400.
 31. filters combine (AND); 401 without token.
 
+**Search query params (final, after cycles 26-31).** `GET /api/events/search`, any authenticated user (401 first, before any 400). Results are always upcoming only (`dateTime` strictly after the Clock's now), sorted by `dateTime` asc then `eventCode` asc; every given filter is ANDed; no match -> 200 `{ events: [] }`. Unknown params are ignored. Every param must be given once (repeated -> 400 "<Label> must be given only once"). Each bad param gives exactly one detail; the cross-field checks run only when both of their values parsed.
+
+| Param | Rule | Invalid -> 400 `VALIDATION_ERROR` |
+|---|---|---|
+| `name`, `venue` | trimmed, 1-200 chars; case-insensitive "contains"; `%`, `_`, `\` match literally (escaped in the repository, since Prisma 7.10.1 does not) | empty / whitespace-only, over 200 chars |
+| `category` | exact, uppercase `CONCERT \| CONFERENCE \| SPORTS \| THEATRE` (as on create) | lowercase, unknown, empty, padded; message lists the values |
+| `from`, `to` | ISO 8601 date-time with offset (as create's `dateTime`), parsed to Date; inclusive (`gte` / `lte`); `from == to` allowed; a past `from` never returns started events | date-only, no offset, free text, empty; `from > to` -> detail on `from` |
+| `minPrice`, `maxPrice` | `/^\d+(\.\d{1,2})?$/`, below 100,000,000, parsed to an exact `Prisma.Decimal`; inclusive; `0` allowed; `minPrice == maxPrice` allowed | `NaN`, `1e3`, `-5`, `+5`, `0x10`, `19.999`, empty, >= 100000000; `minPrice > maxPrice` -> detail on `minPrice` |
+
 **5. Booking**
 32. BookingService.book: creates CONFIRMED booking, `totalPrice = ticketPrice × tickets` via `Prisma.Decimal` (assert 19.99 × 3 = 59.97 exactly), decrements seats (unit, fake repo + clock).
 33. tickets not an integer / < 1 → 400 `INVALID_TICKETS`.
