@@ -190,6 +190,113 @@ describe('createHttpClient', () => {
     });
   });
 
+  describe('401 handling', () => {
+    const unauthorized: FakeReply = {
+      status: 401,
+      data: { error: { code: 'UNAUTHORIZED', message: 'Authentication required' } },
+    };
+
+    it('clears the session, then calls onUnauthorized, for a 401 from the API', async () => {
+      const { client, store, onUnauthorized } = setup({ current: session, reply: unauthorized });
+
+      await client.get('/bookings/me').catch(() => undefined);
+
+      expect(store.clear).toHaveBeenCalledTimes(1);
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
+      expect(store.clear.mock.invocationCallOrder[0]).toBeLessThan(
+        onUnauthorized.mock.invocationCallOrder[0] ?? 0,
+      );
+    });
+
+    it('still rejects with the ApiError, so callers stop their spinners', async () => {
+      const { client } = setup({ current: session, reply: unauthorized });
+
+      const failure: unknown = await client.get('/bookings/me').catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(failure).toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
+    });
+
+    it.each([
+      ['POST', '/events/e1/book'],
+      ['PUT', '/events/e1'],
+      ['DELETE', '/events/e1'],
+      ['GET', '/auth/login'],
+      ['POST', '/auth/register'],
+    ])('logs out after a 401 from %s %s', async (method, url) => {
+      const { client, store, onUnauthorized } = setup({ current: session, reply: unauthorized });
+
+      await client.request({ method, url }).catch(() => undefined);
+
+      expect(store.clear).toHaveBeenCalledTimes(1);
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs out after a 401 whose body is not the backend format', async () => {
+      const { client, store, onUnauthorized } = setup({
+        current: session,
+        reply: { status: 401, data: '<html>Unauthorized</html>' },
+      });
+
+      await client.get('/events').catch(() => undefined);
+
+      expect(store.clear).toHaveBeenCalledTimes(1);
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['/auth/login', '/auth/login/', '/auth/login?next=%2Fevents'])(
+      'does not log out after a 401 from POST %s (wrong email or password)',
+      async (url) => {
+        const { client, store, onUnauthorized } = setup({
+          current: null,
+          reply: {
+            status: 401,
+            data: { error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' } },
+          },
+        });
+
+        const failure: unknown = await client
+          .post(url, { email: 'asha@example.com', password: 'wrong' })
+          .catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+        expect(store.clear).not.toHaveBeenCalled();
+        expect(onUnauthorized).not.toHaveBeenCalled();
+      },
+    );
+
+    it('does not log out after a 401 from a URL outside the API', async () => {
+      const { client, store, onUnauthorized } = setup({ current: session, reply: unauthorized });
+
+      await client.get('https://elsewhere.example/thing').catch(() => undefined);
+
+      expect(store.clear).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        '403 FORBIDDEN',
+        { status: 403, data: { error: { code: 'FORBIDDEN', message: 'Admins only' } } },
+      ],
+      [
+        '403 NOT_BOOKING_OWNER',
+        { status: 403, data: { error: { code: 'NOT_BOOKING_OWNER', message: 'Not yours' } } },
+      ],
+      ['404', { status: 404, data: { error: { code: 'NOT_FOUND', message: 'Event not found' } } }],
+      ['500', { status: 500, data: { error: { code: 'INTERNAL_ERROR', message: 'Oops' } } }],
+      ['a network error', 'network-error'],
+    ] satisfies [string, FakeReply][])('does not log out after %s', async (_label, reply) => {
+      const { client, store, onUnauthorized } = setup({ current: session, reply });
+
+      const failure: unknown = await client.get('/bookings/me').catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(store.clear).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+  });
+
   it('never writes to the console, so tokens cannot leak into logs', async () => {
     const methods = ['log', 'info', 'warn', 'error', 'debug'] as const;
     const spies = methods.map((method) =>
