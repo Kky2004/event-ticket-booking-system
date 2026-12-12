@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { cx } from '../../lib/cx';
 
 /**
- * The logo: an amber ticket mark (decorative) and the name "Event Tickets". Meant for night
+ * The logo: an amber ticket mark (decorative) and the brand name "Ticket Ghar". Meant for night
  * backgrounds.
  *
  * @param props - Extra classes for the wrapper.
@@ -12,9 +12,7 @@ export function BrandMark({ className }: { className?: string }): ReactElement {
   return (
     <span className={cx('inline-flex items-center gap-2.5', className)}>
       <TicketGlyph className="size-8 text-highlight" />
-      <span className="font-display text-lg font-bold tracking-tight text-white">
-        Event Tickets
-      </span>
+      <span className="font-display text-lg font-bold tracking-tight text-white">Ticket Ghar</span>
     </span>
   );
 }

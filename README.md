@@ -1,5 +1,7 @@
 # Event Ticket Booking System
 
+**Ticket Ghar**: the brand name the app shows in the browser tab and the logo.
+
 A REST API for booking tickets to events, built as an Incubyte TDD kata. Anyone can register and log in. Users browse and search upcoming events, book tickets, list their bookings and cancel them. Admins create, update and delete events and add seats.
 
 The backend was built strictly test-first: every behaviour has a failing-test commit (`test:`) followed by the code that makes it pass (`feat:` / `fix:`), with refactors in their own commits. `git log --oneline` shows the cycles.
