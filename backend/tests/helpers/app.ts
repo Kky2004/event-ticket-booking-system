@@ -1,0 +1,34 @@
+import type { Express } from 'express';
+import { createApp } from '../../src/app';
+import { loadConfig } from '../../src/config/env';
+import type { PrismaClient } from '../../src/generated/prisma/client';
+import { PrismaUserRepository } from '../../src/repositories/prismaUser.repository';
+import { BcryptPasswordHasher } from '../../src/services/security/bcryptPasswordHasher';
+import { FakePasswordHasher } from './fakes/fakePasswordHasher';
+import { InMemoryUserRepository } from './fakes/inMemoryUserRepository';
+
+/**
+ * Builds the app with real adapters against the test database, as in production.
+ *
+ * @param prisma - Client connected to the test database.
+ * @returns The Express app.
+ */
+export function createTestApp(prisma: PrismaClient): Express {
+  const { bcryptRounds } = loadConfig(process.env);
+  return createApp({
+    users: new PrismaUserRepository(prisma),
+    passwordHasher: new BcryptPasswordHasher(bcryptRounds),
+  });
+}
+
+/**
+ * Builds the app with in-memory fakes, for route tests that need no database.
+ *
+ * @returns The Express app.
+ */
+export function createFakeApp(): Express {
+  return createApp({
+    users: new InMemoryUserRepository(),
+    passwordHasher: new FakePasswordHasher(),
+  });
+}

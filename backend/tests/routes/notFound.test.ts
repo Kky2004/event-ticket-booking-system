@@ -1,9 +1,9 @@
 import request from 'supertest';
-import { createApp } from '../../src/app';
+import { createFakeApp } from '../helpers/app';
 
 describe('unknown routes', () => {
   it('returns 404 with the standard error format', async () => {
-    const response = await request(createApp()).get('/api/does-not-exist');
+    const response = await request(createFakeApp()).get('/api/does-not-exist');
 
     expect(response.status).toBe(404);
     expect(response.body).toEqual({
