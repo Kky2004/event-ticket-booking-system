@@ -91,7 +91,7 @@ describe('the wired app (real API client on a fake network)', () => {
       within(nav())
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Event Tickets', 'Admin']);
+    ).toEqual(['Ticket Ghar', 'Admin']);
     expect(navLink('Admin')).toHaveAttribute('aria-current', 'page');
     expect(requests.some((request) => request.url === '/bookings/me')).toBe(false);
   });

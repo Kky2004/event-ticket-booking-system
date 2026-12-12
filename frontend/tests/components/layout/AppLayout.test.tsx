@@ -47,7 +47,7 @@ describe('AppLayout', () => {
     it('has a brand link to the events page', async () => {
       const { user } = renderLayout('USER', '/bookings');
 
-      await user.click(within(mainNav()).getByRole('link', { name: 'Event Tickets' }));
+      await user.click(within(mainNav()).getByRole('link', { name: 'Ticket Ghar' }));
 
       expect(currentLocation()).toBe('/events');
     });
@@ -55,7 +55,7 @@ describe('AppLayout', () => {
     it('has a brand link to the admin page for an ADMIN', () => {
       renderLayout('ADMIN');
 
-      expect(within(mainNav()).getByRole('link', { name: 'Event Tickets' })).toHaveAttribute(
+      expect(within(mainNav()).getByRole('link', { name: 'Ticket Ghar' })).toHaveAttribute(
         'href',
         '/admin/events',
       );
