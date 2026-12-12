@@ -35,6 +35,18 @@ Backend (`backend/`):
 
 Layers: `src/routes` → `src/controllers` → `src/services` → `src/repositories` (Prisma), with `src/middleware` (authenticate, requireAdmin, validation, error handler), `src/validators` (zod schemas) and `src/errors`. `src/app.ts` builds the Express app from its dependencies without listening, so Supertest can import it; `src/server.ts` starts it. Tests in `backend/tests/` mirror `src/`.
 
+Frontend (`frontend/`, see [Frontend](#frontend)):
+
+| Area | Choice |
+|---|---|
+| UI | React 19, TypeScript 6 (strict, no `any`), Tailwind CSS 4, self-hosted Inter and Bricolage Grotesque fonts |
+| Build / dev server | Vite 8, with `/api` proxied to the backend |
+| Routing / HTTP | react-router-dom 7, axios 1 |
+| Tests | Vitest 5, jsdom, React Testing Library, user-event, jest-dom |
+| Code quality | ESLint (typescript-eslint strict type-checked, react-hooks), Prettier |
+
+Layers: `src/api` (HTTP client, typed API modules, `ApiError`), `src/auth` (session storage, AuthProvider, route guards), `src/lib` (pure rules: money, dates, booking, search, form checks), `src/hooks`, `src/components` (`ui`, `layout`, `events`, `bookings`, `admin`) and `src/pages`. Components reach the API only through `useApi()`. Tests in `frontend/tests/` mirror `src/`.
+
 ## Prerequisites
 
 - **Node.js 20.19 or later** (developed on Node 24.12). Check with `node --version`.
@@ -608,13 +620,121 @@ Ran all test suites.
 
 ## Frontend
 
-Work in progress (React + TypeScript + Vite + Tailwind CSS in `frontend/`, built test-first; see the "Frontend plan" in `PLAN.md`). Full setup, run and test instructions come with the last frontend cycle. Commands so far, in `frontend/`:
+A React single-page app in `frontend/` (React 19, TypeScript, Vite, Tailwind CSS, react-router-dom, axios), built test-first with Vitest and React Testing Library. It covers registration and login, the upcoming-events dashboard with search and filters, booking, My Bookings with cancellation, and the admin page (create, edit, delete, add seats). The UI is responsive from 375 px phones upwards. The cycle-by-cycle plan is the "Frontend plan" in `PLAN.md`.
+
+### Run it with the backend
+
+The frontend calls the API at `/api`. In development, Vite proxies `/api` to the backend on `http://localhost:3000`, so the browser sees a single origin and the backend needs no CORS.
+
+1. Start the backend first ([Setup and run](#setup-and-run-windows), steps 1 to 5), in its own PowerShell window:
+
+   ```powershell
+   cd backend
+   ```
+
+   ```powershell
+   npm run dev
+   ```
+
+2. In a second window, install and start the frontend (Node 22.12 or later):
+
+   ```powershell
+   cd frontend
+   ```
+
+   ```powershell
+   npm install
+   ```
+
+   ```powershell
+   npm run dev
+   ```
+
+3. Open `http://localhost:5173`. Register a user, or log in as the [seeded admin](#seeded-admin-account-development-only) to see the Admin page.
+
+`frontend/.env.example` documents the one setting, `VITE_API_BASE_URL` (default `/api`). Copy it to `.env` only to change it. A base URL on another origin needs CORS on the backend (see [Known limitations](#known-limitations)).
+
+For a production build: `npm run build` (type-check, then build to `frontend/dist/`), then `npm run preview` to serve it on `http://localhost:4173`. The preview server uses the same `/api` proxy.
+
+### Tests and checks
+
+Run these in `frontend/`:
 
 ```powershell
-npm install
-npm run dev     # http://localhost:5173; /api is proxied to the backend on http://localhost:3000
 npm test
 ```
+
+```powershell
+npm test -- --coverage
+```
+
+Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run lint`, `npm run format` / `npm run format:check`. The HTML coverage report is written to `frontend/coverage/index.html`.
+
+- Tests live in `frontend/tests/` and mirror `src/`. They run in jsdom with the time zone fixed to Asia/Kolkata, so date formatting and `datetime-local` conversions are deterministic.
+- Page and component tests render through `renderWithProviders` (MemoryRouter, ApiProvider with a hand-written fake `Api`, and AuthProvider on real token storage) and drive the UI with user-event, querying by role and label.
+- The API modules and the HTTP client are tested with a fake axios adapter, with no network and no mocking library.
+- `tests/App.flow.test.tsx` and `tests/App.sessionExpiry.test.tsx` render the whole app wired exactly like `main.tsx` (`createAppServices`: the real client, token storage and 401 signal) on a fake backend. They cover login, navigation and session expiry end to end.
+- Time-based behaviour (sold out, started, cancellable, the 30-second clock) uses Vitest fake timers.
+
+### Test report
+
+`npm test -- --coverage`, run on 2026-12-12 (Node 24.12.0): **42 test files, 561 tests, all passing.** Coverage is measured over `frontend/src`, excluding `main.tsx`. The text reporter lists only folders and files below 100% in some column. `src` (the root: `App.tsx`, `appServices.ts`), `src/auth`, `src/hooks` and `src/lib` are at 100% in every column, and `src/api` is at 100% lines.
+
+```
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   98.85 |    96.66 |    99.3 |    98.8 |
+ src/api           |     100 |    98.43 |     100 |     100 |
+  httpClient.ts    |     100 |    96.96 |     100 |     100 | 57
+ ...mponents/admin |   97.29 |    93.54 |     100 |   97.24 |
+  ...atsDialog.tsx |   96.77 |    83.33 |     100 |   96.77 | 50
+  ...entDialog.tsx |   95.65 |    92.85 |     100 |   95.65 | 47
+  ...ormDialog.tsx |   97.77 |    97.22 |     100 |   97.67 | 92
+ ...nents/bookings |   96.29 |     90.9 |     100 |   96.29 |
+  BookingCard.tsx  |     100 |       90 |     100 |     100 | 104
+  ...ingDialog.tsx |   94.44 |    91.66 |     100 |   94.44 | 53
+ ...ponents/events |   98.59 |       98 |     100 |   98.52 |
+  ...etsDialog.tsx |   96.55 |    97.05 |     100 |   96.55 | 58
+ ...ponents/layout |     100 |    95.83 |     100 |     100 |
+  NavBar.tsx       |     100 |    95.83 |     100 |     100 | 51
+ src/components/ui |   97.14 |    90.69 |     100 |    97.1 |
+  Modal.tsx        |   94.11 |    70.37 |     100 |   94.11 | 67-68
+ src/pages         |    97.4 |    94.59 |   96.66 |   97.25 |
+  ...ventsPage.tsx |   97.67 |    93.33 |   94.11 |    97.5 | 45
+  EventsPage.tsx   |   97.87 |    97.67 |     100 |   97.67 | 135
+  LoginPage.tsx    |   96.96 |    92.85 |     100 |   96.87 | 37
+  ...kingsPage.tsx |   96.42 |    92.85 |      90 |   96.15 | 39
+  RegisterPage.tsx |    97.5 |       90 |     100 |   97.43 | 43
+-------------------|---------|----------|---------|---------|-------------------
+=============================== Coverage summary ===============================
+Statements   : 98.85% ( 1033/1045 )
+Branches     : 96.66% ( 667/690 )
+Functions    : 99.3% ( 286/288 )
+Lines        : 98.8% ( 990/1002 )
+================================================================================
+```
+
+### Session and token storage
+
+- After login, the session (`{ token, user }`) is stored in `localStorage` under `etb.session`, so it survives a reload. On load, an entry that is malformed or whose JWT `exp` has passed is discarded. The client never verifies the signature; the backend does that on every request.
+- The trade-off: `localStorage` can be read by any script running on the page, so an injected script (XSS) could steal the token. The mitigations:
+  - React escapes everything it renders.
+  - The app never uses `dangerouslySetInnerHTML`; names, venues and messages from the API render as plain text.
+  - There are no third-party scripts, and the fonts are self-hosted.
+  - The token lives for only 1 hour.
+- An httpOnly cookie would keep the token away from scripts, but it needs backend changes (cookie issuing, CSRF protection).
+- The Bearer token is sent only while a session exists and only to the API base URL. Tokens and passwords are never logged or put in URLs.
+- A 401 from the API (other than a failed login) clears the session and sends the user to `/login` with "Your session has expired. Please log in again." After logging in, they return to the page they were on, including its search. The session also ends when the token's `exp` passes. A late 401 for a request sent with an older token never ends a newer session.
+- The stored role only decides what the UI shows (the Admin link and page). The backend enforces it: a 403 shows "You need an admin account to do this." and does not log the user out.
+
+### Known limitations
+
+- **Started events cannot be managed by admins.** The admin page lists events through the upcoming-only search, because the API has no "all events" list. Events that have started cannot be edited, deleted or given more seats from the UI. The page says so.
+- **No CORS for other origins.** The API sends no CORS headers. The frontend works through the Vite `/api` proxy (dev and preview) or behind a reverse proxy on the same origin, but not from another origin.
+- **No pagination.** The events list, search and My Bookings show every matching row, because the API does not paginate.
+- **No refresh token.** Sessions last as long as the JWT (1 hour by default). The user is then sent to the login page and must log in again.
+- No `GET /api/auth/me` and no `GET /api/events/:id`. The client trusts the user stored at login, so a role change shows after the next login. The edit form is filled from the list row, so another admin's concurrent change can be stale until the list reloads.
 
 ## Screenshots
 
