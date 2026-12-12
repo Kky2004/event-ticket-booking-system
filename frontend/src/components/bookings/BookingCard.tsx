@@ -14,6 +14,10 @@ const STATUS_STYLES: Record<BookingStatus, { label: string; className: string }>
 /** Props of BookingCard. */
 export interface BookingCardProps {
   booking: MyBooking;
+  /** The current time, used to tell whether the event has started (from useNow). */
+  now?: Date;
+  /** Called by the Cancel button. */
+  onCancel?: (booking: MyBooking) => void;
 }
 
 /**
