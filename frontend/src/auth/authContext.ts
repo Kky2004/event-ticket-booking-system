@@ -31,6 +31,9 @@ export const AuthContext = createContext<AuthContextValue | null>(null);
  * @throws {Error} If there is no AuthProvider above.
  */
 export function useAuth(): AuthContextValue {
-  void useContext(AuthContext);
-  throw new Error('Not implemented');
+  const auth = useContext(AuthContext);
+  if (auth === null) {
+    throw new Error('useAuth must be used inside AuthProvider');
+  }
+  return auth;
 }

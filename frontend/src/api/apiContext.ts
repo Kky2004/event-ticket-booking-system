@@ -12,6 +12,9 @@ export const ApiContext = createContext<Api | null>(null);
  * @throws {Error} If there is no ApiProvider above.
  */
 export function useApi(): Api {
-  void useContext(ApiContext);
-  throw new Error('Not implemented');
+  const api = useContext(ApiContext);
+  if (api === null) {
+    throw new Error('useApi must be used inside ApiProvider');
+  }
+  return api;
 }

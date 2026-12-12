@@ -18,5 +18,18 @@ export interface UnauthorizedSignal {
  * @returns The signal.
  */
 export function createUnauthorizedSignal(): UnauthorizedSignal {
-  throw new Error('Not implemented');
+  const listeners = new Set<() => void>();
+  return {
+    notify() {
+      for (const listener of [...listeners]) {
+        listener();
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }
