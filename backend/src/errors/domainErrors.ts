@@ -112,10 +112,11 @@ export function insufficientSeatsError(): BadRequestError {
 }
 
 /**
- * Not implemented yet (RED stub).
+ * The error for booking (or cancelling a booking for) an event whose dateTime is at or
+ * before the current time.
  *
- * @returns A placeholder error.
+ * @returns A 400 BadRequestError with code EVENT_ALREADY_STARTED.
  */
 export function eventAlreadyStartedError(): BadRequestError {
-  return new BadRequestError('NOT_IMPLEMENTED', 'Not implemented');
+  return new BadRequestError('EVENT_ALREADY_STARTED', 'This event has already started');
 }

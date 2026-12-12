@@ -1,4 +1,5 @@
 import {
+  eventAlreadyStartedError,
   eventNotFoundError,
   insufficientSeatsError,
   invalidTicketsError,
@@ -33,16 +34,18 @@ export class BookingService {
    * Books tickets for an event: stores a CONFIRMED booking and takes the seats from the event
    * in one atomic repository call. totalPrice is the event's current ticket price × tickets,
    * computed exactly with Prisma.Decimal; bookedAt is the injected Clock's now.
-   * Checks run in this order: ticket count, event lookup, seats left. The repository's
-   * atomic write checks the seats again, so a booking that loses a race for the last seats
-   * gets the same INSUFFICIENT_SEATS error. (Past and unknown events: cycle 35.)
+   * Checks run in this order: ticket count, event lookup, started, seats left. "Started"
+   * means dateTime at or before now (the opposite of the strict "upcoming" rule). The
+   * repository's atomic write checks the event and the seats again, so a booking that loses
+   * a race (event deleted, last seats taken) gets the same NOT_FOUND or INSUFFICIENT_SEATS.
    *
    * @param input - Who books, which event, and how many tickets. tickets is checked at run
    *   time too, since it may come from untyped JSON.
    * @returns The stored booking.
    * @throws {BadRequestError} INVALID_TICKETS unless tickets is a whole number from 1 to
    *   MAX_TICKETS; nothing is stored and no seats change.
-   * @throws {NotFoundError} NOT_FOUND if no event has that id.
+   * @throws {NotFoundError} NOT_FOUND if no event has that id, when read or at write time.
+   * @throws {BadRequestError} EVENT_ALREADY_STARTED if the event's dateTime is not after now.
    * @throws {BadRequestError} INSUFFICIENT_SEATS if tickets is more than the seats left, when
    *   read or at write time; nothing is stored and no seats change.
    */
@@ -54,13 +57,17 @@ export class BookingService {
     if (event === null) {
       throw eventNotFoundError();
     }
+    const now = this.clock.now();
+    if (event.dateTime.getTime() <= now.getTime()) {
+      throw eventAlreadyStartedError();
+    }
     if (input.tickets > event.seatsAvailable) {
       throw insufficientSeatsError();
     }
     return this.bookings.book({
       ...input,
       totalPrice: event.ticketPrice.times(input.tickets),
-      bookedAt: this.clock.now(),
+      bookedAt: now,
     });
   }
 }
