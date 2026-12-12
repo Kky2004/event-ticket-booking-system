@@ -26,11 +26,13 @@ const NOTICE = 'Your session has expired. Please log in again.';
  * and which logs in as `relogin`.
  */
 function backend(failing: (method: string, url: string) => boolean, relogin = asha): FakeRoute {
+  // One token per backend: it embeds `exp` in seconds, so making it again later could differ.
+  const reloginToken = freshToken(relogin);
   return (request) => {
     if (isRequest(request, 'POST', '/auth/login')) {
-      return { status: 200, data: { ...relogin, token: freshToken(relogin) } };
+      return { status: 200, data: { ...relogin, token: reloginToken } };
     }
-    const oldToken = request.authorization !== `Bearer ${freshToken(relogin)}`;
+    const oldToken = request.authorization !== `Bearer ${reloginToken}`;
     if (
       request.authorization !== undefined &&
       oldToken &&
