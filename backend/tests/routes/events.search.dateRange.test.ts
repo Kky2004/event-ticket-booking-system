@@ -184,6 +184,38 @@ describe('GET /api/events/search by date range', () => {
       ]);
     });
 
+    describe('when from or to is itself invalid, the from > to check does not fire', () => {
+      const badFormat = (label: string) => ({
+        path: label.toLowerCase(),
+        message: formatMessage(label),
+      });
+      const givenOnce = (label: string) => ({
+        path: label.toLowerCase(),
+        message: `${label} must be given only once`,
+      });
+
+      it.each([
+        ['from invalid, to valid', `from=tomorrow&to=${iso(10)}`, [badFormat('From')]],
+        ['from valid, to invalid', `from=${iso(10)}&to=2030-07-01`, [badFormat('To')]],
+        ['both invalid', 'from=tomorrow&to=2030-07-01', [badFormat('From'), badFormat('To')]],
+        ['from empty, to valid', `from=&to=${iso(10)}`, [badFormat('From')]],
+        ['from valid, to empty', `from=${iso(10)}&to=`, [badFormat('To')]],
+        [
+          'from repeated, to valid',
+          `from=${iso(1)}&from=${iso(2)}&to=${iso(10)}`,
+          [givenOnce('From')],
+        ],
+        ['from valid, to repeated', `from=${iso(20)}&to=${iso(1)}&to=${iso(2)}`, [givenOnce('To')]],
+      ])('%s -> one detail per bad param only', async (_case, query, details) => {
+        const response = await search(query);
+
+        expect(response.status).toBe(400);
+        const body = response.body as ErrorBody;
+        expect(body.error.code).toBe('VALIDATION_ERROR');
+        expect(body.error.details).toEqual(details);
+      });
+    });
+
     it('returns 400 with a detail on from when from is later than to', async () => {
       const response = await search(
         `from=${iso(20)}&to=${new Date(at(20).getTime() - SECOND_MS).toISOString()}`,
