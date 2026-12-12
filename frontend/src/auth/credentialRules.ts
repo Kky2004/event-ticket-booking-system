@@ -51,3 +51,21 @@ function emailError(raw: string): string | undefined {
 function utf8Length(text: string): number {
   return new TextEncoder().encode(text).length;
 }
+
+/** The register form's values. */
+export interface RegisterValues {
+  name: string;
+  email: string;
+  password: string;
+}
+
+/**
+ * Checks the register form: name 1-100 characters after trimming, a valid email, password at
+ * least 8 characters and at most 72 bytes.
+ *
+ * @param values - The form's values.
+ * @returns The error for each invalid field; empty when valid.
+ */
+export function validateRegister(_values: RegisterValues): FieldErrors<keyof RegisterValues> {
+  throw new Error('Not implemented');
+}
