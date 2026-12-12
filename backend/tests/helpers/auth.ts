@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { loadConfig } from '../../src/config/env';
 import type { Role } from '../../src/generated/prisma/enums';
-import { systemClock } from '../../src/lib/clock';
+import { systemClock, type Clock } from '../../src/lib/clock';
 import { JwtTokenService } from '../../src/services/security/tokenService';
 
 /**
@@ -10,10 +10,15 @@ import { JwtTokenService } from '../../src/services/security/tokenService';
  *
  * @param role - Role claim of the token.
  * @param userId - Subject claim; a random id by default.
+ * @param clock - Issuing time; pass a fixed past Clock to get an already-expired token.
  * @returns The value for an `Authorization` header: `Bearer <token>`.
  */
-export function bearerTokenFor(role: Role, userId: string = randomUUID()): string {
+export function bearerTokenFor(
+  role: Role,
+  userId: string = randomUUID(),
+  clock: Clock = systemClock,
+): string {
   const config = loadConfig(process.env);
-  const tokens = new JwtTokenService(config.jwtSecret, config.jwtExpiresIn, systemClock);
+  const tokens = new JwtTokenService(config.jwtSecret, config.jwtExpiresIn, clock);
   return `Bearer ${tokens.sign({ sub: userId, role })}`;
 }
