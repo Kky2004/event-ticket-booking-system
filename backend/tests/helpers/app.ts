@@ -1,5 +1,5 @@
 import type { Express } from 'express';
-import { createApp } from '../../src/app';
+import { createApp, type AppDeps } from '../../src/app';
 import { loadConfig } from '../../src/config/env';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { systemClock } from '../../src/lib/clock';
@@ -16,9 +16,10 @@ import { InMemoryUserRepository } from './fakes/inMemoryUserRepository';
  * Builds the app with real adapters against the test database, as in production.
  *
  * @param prisma - Client connected to the test database.
+ * @param overrides - Adapters to replace, e.g. a decorated repository for race tests.
  * @returns The Express app.
  */
-export function createTestApp(prisma: PrismaClient): Express {
+export function createTestApp(prisma: PrismaClient, overrides: Partial<AppDeps> = {}): Express {
   const config = loadConfig(process.env);
   return createApp({
     users: new PrismaUserRepository(prisma),
@@ -26,6 +27,7 @@ export function createTestApp(prisma: PrismaClient): Express {
     tokenService: new JwtTokenService(config.jwtSecret, config.jwtExpiresIn, systemClock),
     events: new PrismaEventRepository(prisma),
     clock: systemClock,
+    ...overrides,
   });
 }
 
