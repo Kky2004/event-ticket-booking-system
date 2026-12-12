@@ -1,4 +1,8 @@
-import { eventCodeTakenError, eventNotFoundError } from '../errors/domainErrors';
+import {
+  eventCodeTakenError,
+  eventHasBookingsError,
+  eventNotFoundError,
+} from '../errors/domainErrors';
 import type { Event, Prisma, PrismaClient } from '../generated/prisma/client';
 import type {
   EventChanges,
@@ -6,7 +10,7 @@ import type {
   EventSearchFilters,
   NewEvent,
 } from './event.repository';
-import { isRecordNotFound, isUniqueViolationOn } from './prismaErrors';
+import { isForeignKeyViolationOn, isRecordNotFound, isUniqueViolationOn } from './prismaErrors';
 
 /** EventRepository backed by PostgreSQL through Prisma. */
 export class PrismaEventRepository implements EventRepository {
@@ -81,13 +85,21 @@ export class PrismaEventRepository implements EventRepository {
    *
    * @param id - Id of the event to remove.
    * @throws {NotFoundError} NOT_FOUND if the row does not exist (Prisma P2025), e.g. when it
-   *   was deleted after the service's existence check. Other errors are rethrown.
+   *   was deleted after the service's existence check.
+   * @throws {ConflictError} EVENT_HAS_BOOKINGS if any booking (CONFIRMED or CANCELLED) still
+   *   references the event: Prisma P2003 on Booking_eventId_fkey, a RestrictViolation
+   *   (confirmed in a real run). Nothing is deleted. Other errors are rethrown.
    */
   async delete(id: string): Promise<void> {
     try {
       await this.prisma.event.delete({ where: { id } });
     } catch (error) {
-      throw isRecordNotFound(error) ? eventNotFoundError() : error;
+      if (isRecordNotFound(error)) {
+        throw eventNotFoundError();
+      }
+      throw isForeignKeyViolationOn(error, 'Booking_eventId_fkey')
+        ? eventHasBookingsError()
+        : error;
     }
   }
 }

@@ -151,3 +151,14 @@ export function notBookingOwnerError(): ForbiddenError {
 export function bookingAlreadyCancelledError(): ConflictError {
   return new ConflictError('BOOKING_ALREADY_CANCELLED', 'This booking is already cancelled');
 }
+
+/**
+ * The error for deleting an event that still has bookings (CONFIRMED or CANCELLED: the
+ * Booking.event foreign key is Restrict, so any booking row blocks the delete). It reveals no
+ * booking details or counts.
+ *
+ * @returns A 409 ConflictError with code EVENT_HAS_BOOKINGS.
+ */
+export function eventHasBookingsError(): ConflictError {
+  return new ConflictError('EVENT_HAS_BOOKINGS', 'This event has bookings and cannot be deleted');
+}

@@ -135,10 +135,13 @@ export class EventService {
   }
 
   /**
-   * Deletes an event. (Events with bookings are handled in cycle 44a.)
+   * Deletes an event. An event with any booking (CONFIRMED or CANCELLED) is not deleted; the
+   * database's Restrict foreign key decides, so a booking created after the existence check
+   * still blocks the delete.
    *
    * @param id - Id of the event to remove.
    * @throws {NotFoundError} NOT_FOUND if no event has that id.
+   * @throws {ConflictError} EVENT_HAS_BOOKINGS if the event has bookings (from the repository).
    */
   async delete(id: string): Promise<void> {
     if ((await this.events.findById(id)) === null) {
