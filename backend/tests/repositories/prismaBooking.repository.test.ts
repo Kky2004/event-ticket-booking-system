@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../../src/errors/AppError';
 import { Prisma } from '../../src/generated/prisma/client';
-import type { Event, PrismaClient, User } from '../../src/generated/prisma/client';
+import type { Booking, Event, PrismaClient, User } from '../../src/generated/prisma/client';
+import { BookingStatus } from '../../src/generated/prisma/enums';
 import type { NewBooking } from '../../src/repositories/booking.repository';
 import { PrismaBookingRepository } from '../../src/repositories/prismaBooking.repository';
 import { createTestPrismaClient, resetDb } from '../helpers/db';
-import { makeEvent, makeUser } from '../helpers/factories';
+import { makeBooking, makeEvent, makeUser } from '../helpers/factories';
 
 const BOOKED_AT = new Date('2026-12-12T10:00:00.000Z');
 
@@ -116,5 +117,92 @@ describe('PrismaBookingRepository.book (test database)', () => {
       message: 'Missing or invalid access token',
     });
     await expectNothingWritten();
+  });
+});
+
+describe('PrismaBookingRepository findById and cancel (test database)', () => {
+  const CANCELLED_AT = new Date('2026-12-12T10:30:00.000Z');
+  let prisma: PrismaClient;
+  let repository: PrismaBookingRepository;
+  let event: Event;
+  let booking: Booking;
+
+  beforeAll(() => {
+    prisma = createTestPrismaClient();
+    repository = new PrismaBookingRepository(prisma);
+  });
+
+  beforeEach(async () => {
+    await resetDb(prisma);
+    const user = await makeUser(prisma);
+    event = await makeEvent(prisma, { seatsAvailable: 7 });
+    booking = await makeBooking(prisma, user, event, { tickets: 3 });
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  async function failedCancel(id: string): Promise<unknown> {
+    return repository.cancel(id, CANCELLED_AT).then(
+      () => 'cancel unexpectedly succeeded',
+      (error: unknown) => error,
+    );
+  }
+
+  async function seatsLeft(): Promise<number | undefined> {
+    return (await prisma.event.findUnique({ where: { id: event.id } }))?.seatsAvailable;
+  }
+
+  it('findById returns the stored booking', async () => {
+    expect(await repository.findById(booking.id).catch(() => undefined)).toEqual(booking);
+  });
+
+  it('findById returns null for an unknown id', async () => {
+    expect(await repository.findById(randomUUID()).catch(() => undefined)).toBeNull();
+  });
+
+  it('cancel marks the booking CANCELLED with cancelledAt and returns the stored row', async () => {
+    const cancelled = await repository.cancel(booking.id, CANCELLED_AT).catch(() => undefined);
+
+    const stored = await prisma.booking.findUnique({ where: { id: booking.id } });
+    expect(stored).toMatchObject({ status: 'CANCELLED', cancelledAt: CANCELLED_AT, tickets: 3 });
+    expect(cancelled).toEqual(stored);
+  });
+
+  it("cancel gives the booking's tickets back to the event in the same write", async () => {
+    await repository.cancel(booking.id, CANCELLED_AT).catch(() => undefined);
+
+    expect(await seatsLeft()).toBe(10);
+  });
+
+  it('cancel rejects with 404 NOT_FOUND "Booking not found" for an unknown id', async () => {
+    const error = await failedCancel(randomUUID());
+
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Booking not found',
+    });
+    expect(await seatsLeft()).toBe(7);
+  });
+
+  it('cancel rejects with 409 BOOKING_ALREADY_CANCELLED and changes nothing when already cancelled', async () => {
+    const earlier = new Date('2026-12-12T10:10:00.000Z');
+    await prisma.booking.update({
+      where: { id: booking.id },
+      data: { status: BookingStatus.CANCELLED, cancelledAt: earlier },
+    });
+
+    const error = await failedCancel(booking.id);
+
+    expect(error).toBeInstanceOf(AppError);
+    expect(error).toMatchObject({ statusCode: 409, code: 'BOOKING_ALREADY_CANCELLED' });
+    expect(await prisma.booking.findUnique({ where: { id: booking.id } })).toMatchObject({
+      status: 'CANCELLED',
+      cancelledAt: earlier,
+    });
+    expect(await seatsLeft()).toBe(7);
   });
 });
