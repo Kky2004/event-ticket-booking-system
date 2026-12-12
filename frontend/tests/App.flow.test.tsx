@@ -83,12 +83,8 @@ describe('the wired app (real API client on a fake network)', () => {
 
     await logIn(user, 'riya@example.com');
 
-    expect(
-      await within(screen.getByRole('main')).findByRole('heading', {
-        level: 1,
-        name: 'Manage events',
-      }),
-    ).toBeInTheDocument();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Manage events' });
+    expect(screen.getByRole('main')).toContainElement(heading);
     expect(currentLocation()).toBe('/admin/events');
     expect(await screen.findByRole('table', { name: 'Events' })).toHaveTextContent('Rock Night');
     expect(
