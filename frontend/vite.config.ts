@@ -20,6 +20,9 @@ export default defineConfig({
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
     restoreMocks: true,
+    // Form tests type whole forms with user-event; under a full parallel run one can take
+    // longer than Vitest's 5 s default without anything being wrong.
+    testTimeout: 15_000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
