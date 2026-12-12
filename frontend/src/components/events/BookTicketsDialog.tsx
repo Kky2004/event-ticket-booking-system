@@ -1,5 +1,12 @@
+import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import type { Event } from '../../api/types';
+import { parseTicketCount, seatsLeftText } from '../../lib/bookingRules';
+import { cx } from '../../lib/cx';
+import { formatEventDate } from '../../lib/dates';
+import { formatPrice, totalPrice } from '../../lib/money';
+import { Button } from '../ui/Button';
+import { Modal } from '../ui/Modal';
 
 /** Props of BookTicketsDialog. */
 export interface BookTicketsDialogProps {
@@ -8,12 +15,125 @@ export interface BookTicketsDialogProps {
 }
 
 /**
- * The booking dialog: event summary, a ticket count picker bounded by the seats left, the live
- * total and Confirm.
+ * The booking dialog: event summary, a ticket count picker (minus, number, plus) bounded 1 to
+ * the seats left, the live total and Confirm, which is disabled while the count is invalid.
  *
- * @param _props - The event and the close handler.
+ * @param props - The event and the close handler.
  * @returns The dialog.
  */
-export function BookTicketsDialog(_props: BookTicketsDialogProps): ReactElement {
-  throw new Error('Not implemented');
+export function BookTicketsDialog({ event, onClose }: BookTicketsDialogProps): ReactElement {
+  const fieldId = useId();
+  const errorId = `${fieldId}-error`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState('1');
+  const count = parseTicketCount(text, event.seatsAvailable);
+  const tickets = count.valid ? count.tickets : null;
+
+  /** Steps the count; an invalid entry starts again from 1. */
+  function step(delta: 1 | -1): void {
+    const next = (tickets ?? 1) + delta;
+    setText(String(Math.min(Math.max(next, 1), event.seatsAvailable)));
+  }
+
+  return (
+    <Modal title="Book tickets" onClose={onClose} initialFocus={inputRef}>
+      <div className="rounded-xl bg-ink-50 p-4">
+        <p className="font-display text-lg font-bold text-ink-950 break-words">{event.name}</p>
+        <p className="mt-1 text-sm text-ink-600 break-words">{event.venue}</p>
+        <p className="text-sm text-ink-600">
+          <time dateTime={event.dateTime}>{formatEventDate(event.dateTime)}</time>
+        </p>
+        <div className="mt-3 flex justify-between text-sm">
+          <span className="tabular font-medium text-ink-800">
+            {formatPrice(event.ticketPrice)} per ticket
+          </span>
+          <span className="tabular text-ink-600">{seatsLeftText(event.seatsAvailable)}</span>
+        </div>
+      </div>
+
+      <label htmlFor={fieldId} className="mt-5 block text-sm font-medium text-ink-800">
+        Tickets
+      </label>
+      <div className="mt-1.5 flex items-center gap-2">
+        <StepButton
+          label="Remove a ticket"
+          disabled={tickets !== null && tickets <= 1}
+          onClick={() => {
+            step(-1);
+          }}
+        >
+          −
+        </StepButton>
+        <input
+          ref={inputRef}
+          id={fieldId}
+          inputMode="numeric"
+          autoComplete="off"
+          value={text}
+          aria-invalid={count.valid ? undefined : true}
+          aria-describedby={count.valid ? undefined : errorId}
+          onChange={(change) => {
+            setText(change.target.value);
+          }}
+          className={cx(
+            'focus-ring tabular h-10 w-20 rounded-xl border bg-white px-3 text-center text-base text-ink-900 shadow-sm',
+            count.valid ? 'border-ink-300' : 'border-danger-500',
+          )}
+        />
+        <StepButton
+          label="Add a ticket"
+          disabled={tickets !== null && tickets >= event.seatsAvailable}
+          onClick={() => {
+            step(1);
+          }}
+        >
+          +
+        </StepButton>
+      </div>
+      {!count.valid && (
+        <p id={errorId} className="mt-1.5 text-sm text-danger-700">
+          {count.error}
+        </p>
+      )}
+
+      <div className="mt-5 flex items-baseline justify-between border-t border-ink-100 pt-4">
+        <span className="text-sm font-medium text-ink-700">Total</span>
+        <output aria-label="Total" className="tabular font-display text-2xl font-bold text-ink-950">
+          {tickets === null ? '—' : formatPrice(totalPrice(event.ticketPrice, tickets))}
+        </output>
+      </div>
+
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button disabled={tickets === null}>Confirm booking</Button>
+      </div>
+    </Modal>
+  );
+}
+
+/** A square − or + button for the ticket picker. */
+function StepButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: string;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="focus-ring inline-flex size-10 items-center justify-center rounded-xl border border-ink-300 bg-white text-lg font-semibold text-ink-800 shadow-sm hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <span aria-hidden="true">{children}</span>
+    </button>
+  );
 }

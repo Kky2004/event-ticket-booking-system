@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { ApiError } from '../api/apiError';
 import type { Event } from '../api/types';
+import { BookTicketsDialog } from '../components/events/BookTicketsDialog';
 import { EventCard } from '../components/events/EventCard';
 import { SearchFilters } from '../components/events/SearchFilters';
 import { Alert } from '../components/ui/Alert';
@@ -39,6 +40,7 @@ export function EventsPage(): ReactElement {
   const hasFilters = filtersToParams(filters).size > 0;
   const { state, retry } = useEventSearch(query);
   const now = useNow();
+  const [bookingEvent, setBookingEvent] = useState<Event | null>(null);
   const serverErrors = state.status === 'error' ? filterErrorsFrom(state.error) : null;
 
   /** New filters go to the URL (which starts the search); unchanged ones search again. */
@@ -90,9 +92,22 @@ export function EventsPage(): ReactElement {
           />
         )}
         {state.status === 'success' && (
-          <Results events={state.events} hasFilters={hasFilters} now={now} />
+          <Results
+            events={state.events}
+            hasFilters={hasFilters}
+            now={now}
+            onBook={setBookingEvent}
+          />
         )}
       </div>
+      {bookingEvent !== null && (
+        <BookTicketsDialog
+          event={bookingEvent}
+          onClose={() => {
+            setBookingEvent(null);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -145,10 +160,12 @@ function Results({
   events,
   hasFilters,
   now,
+  onBook,
 }: {
   events: Event[];
   hasFilters: boolean;
   now: Date;
+  onBook: (event: Event) => void;
 }): ReactElement {
   if (events.length === 0) {
     return (
@@ -172,7 +189,7 @@ function Results({
       <ul aria-label="Events" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {events.map((event) => (
           <li key={event.id}>
-            <EventCard event={event} now={now} />
+            <EventCard event={event} now={now} onBook={onBook} />
           </li>
         ))}
       </ul>
