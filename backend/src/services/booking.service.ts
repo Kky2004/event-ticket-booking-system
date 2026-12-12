@@ -86,14 +86,17 @@ export class BookingService {
   }
 
   /**
-   * Not implemented yet (RED stub).
+   * Cancels a booking: it becomes CANCELLED with cancelledAt = the injected Clock's now, and
+   * its tickets go back to the event's seatsAvailable, in one atomic repository call.
+   * tickets and totalPrice are kept. (Owner check and unknown booking: cycle 41; started
+   * event: cycle 42; already cancelled: cycle 43.)
    *
-   * @param _userId - The caller.
-   * @param _bookingId - Id of the booking to cancel.
-   * @returns Never resolves successfully yet.
+   * @param _userId - The caller (used by the owner check in cycle 41).
+   * @param bookingId - Id of the booking to cancel.
+   * @returns The updated booking.
    */
-  cancel(_userId: string, _bookingId: string): Promise<Booking> {
-    return Promise.reject(new Error('Not implemented'));
+  cancel(_userId: string, bookingId: string): Promise<Booking> {
+    return this.bookings.cancel(bookingId, this.clock.now());
   }
 }
 
