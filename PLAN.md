@@ -183,6 +183,7 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 **6. Cancel**
 40. BookingService.cancel: status → CANCELLED, `cancelledAt` set, seats returned (unit).
 41. not owner → 403 `NOT_BOOKING_OWNER`; unknown booking → 404.
+    Done as unit tests only (fake repos + fixed Clock). Check order in `BookingService.cancel`: `findById` (unknown → 404 `NOT_FOUND` "Booking not found" via `bookingNotFoundError()`) → owner (`booking.userId !== userId` → 403 `NOT_BOOKING_OWNER` via `notBookingOwnerError()`). Only the booker may cancel: an ADMIN who did not book gets 403 too (the service only receives the caller's id), and the owner check also applies to an already cancelled booking, so non-owners learn nothing about its state. The 403 message names no owner and no booking details. The repository's atomic `cancel()` rejects with the same 404 if the booking vanishes between the read and the write (tested with the fake); the Prisma version in cycle 44 must do the same.
 42. event already started → 400 `EVENT_ALREADY_STARTED`.
 43. already cancelled → 409 `BOOKING_ALREADY_CANCELLED`.
 44. `POST /api/bookings/:id/cancel` integration: 200, seats restored in DB atomically; 401 without token.

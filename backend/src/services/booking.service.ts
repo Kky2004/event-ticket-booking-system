@@ -1,9 +1,11 @@
 import {
+  bookingNotFoundError,
   eventAlreadyStartedError,
   eventNotFoundError,
   insufficientSeatsError,
   invalidTicketsError,
   MAX_TICKETS,
+  notBookingOwnerError,
 } from '../errors/domainErrors';
 import type { Booking } from '../generated/prisma/client';
 import type { Clock } from '../lib/clock';
@@ -86,16 +88,28 @@ export class BookingService {
   }
 
   /**
-   * Cancels a booking: it becomes CANCELLED with cancelledAt = the injected Clock's now, and
-   * its tickets go back to the event's seatsAvailable, in one atomic repository call.
-   * tickets and totalPrice are kept. (Owner check and unknown booking: cycle 41; started
-   * event: cycle 42; already cancelled: cycle 43.)
+   * Cancels the caller's own booking: it becomes CANCELLED with cancelledAt = the injected
+   * Clock's now, and its tickets go back to the event's seatsAvailable, in one atomic
+   * repository call. tickets and totalPrice are kept. Checks run in this order: the booking
+   * exists (404), the caller made it (403; admins too, and also for an already cancelled
+   * booking, so non-owners learn nothing about its state). (Started event: cycle 42;
+   * already cancelled: cycle 43.)
    *
-   * @param _userId - The caller (used by the owner check in cycle 41).
+   * @param userId - The caller; only the user who made the booking may cancel it.
    * @param bookingId - Id of the booking to cancel.
    * @returns The updated booking.
+   * @throws {NotFoundError} NOT_FOUND "Booking not found" if no booking has that id, when
+   *   read or at write time.
+   * @throws {ForbiddenError} NOT_BOOKING_OWNER if the caller did not make the booking.
    */
-  cancel(_userId: string, bookingId: string): Promise<Booking> {
+  async cancel(userId: string, bookingId: string): Promise<Booking> {
+    const booking = await this.bookings.findById(bookingId);
+    if (booking === null) {
+      throw bookingNotFoundError();
+    }
+    if (booking.userId !== userId) {
+      throw notBookingOwnerError();
+    }
     return this.bookings.cancel(bookingId, this.clock.now());
   }
 }

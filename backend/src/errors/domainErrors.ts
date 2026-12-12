@@ -122,10 +122,21 @@ export function eventAlreadyStartedError(): BadRequestError {
 }
 
 /**
- * Not implemented yet (RED stub).
+ * The error for a booking id that matches no booking. Shared by the service check and the
+ * repository's atomic cancel, so a booking that vanishes mid-cancel responds identically.
  *
- * @returns A placeholder error.
+ * @returns A 404 NotFoundError with code NOT_FOUND.
  */
 export function bookingNotFoundError(): NotFoundError {
-  return new NotFoundError('NOT_IMPLEMENTED', 'Not implemented');
+  return new NotFoundError('NOT_FOUND', 'Booking not found');
+}
+
+/**
+ * The error for cancelling someone else's booking (admins included). It names no owner and
+ * no booking details, so non-owners learn nothing about the booking.
+ *
+ * @returns A 403 ForbiddenError with code NOT_BOOKING_OWNER.
+ */
+export function notBookingOwnerError(): ForbiddenError {
+  return new ForbiddenError('NOT_BOOKING_OWNER', 'You can only cancel your own bookings');
 }
