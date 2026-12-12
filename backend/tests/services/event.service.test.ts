@@ -735,3 +735,127 @@ describe('EventService.search by category', () => {
     expect(searchSpy).toHaveBeenCalledWith({ category: Category.THEATRE }, NOW);
   });
 });
+
+/**
+ * How the cutoff and the range combine: an event is returned only if
+ * dateTime > now (strict, the upcoming rule) AND from <= dateTime <= to (both inclusive).
+ * So the effective lower bound is the later of the two; a `from` at or before now never
+ * brings back an event that has started.
+ */
+describe('EventService.search by date range', () => {
+  const HOUR_MS = 60 * 60 * 1000;
+
+  /** NOW plus `hours` (negative for the past). */
+  function at(hours: number): Date {
+    return new Date(NOW.getTime() + hours * HOUR_MS);
+  }
+
+  async function store(
+    events: InMemoryEventRepository,
+    eventCode: string,
+    dateTime: Date,
+    category: Category = Category.CONCERT,
+  ): Promise<void> {
+    await events.create({
+      ...input,
+      eventCode,
+      dateTime,
+      category,
+      ticketPrice: new Prisma.Decimal('10'),
+    });
+  }
+
+  async function searchedCodes(
+    service: EventService,
+    filters: EventSearchFilters,
+  ): Promise<string[] | undefined> {
+    const found = await service.search(filters).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  /** Events at NOW+9h, +10h (from), +15h, +20h (to) and +21h. */
+  async function storeAroundRange(events: InMemoryEventRepository): Promise<void> {
+    await store(events, 'BEFORE-FROM', new Date(at(10).getTime() - 1000));
+    await store(events, 'AT-FROM', at(10));
+    await store(events, 'INSIDE', at(15));
+    await store(events, 'AT-TO', at(20));
+    await store(events, 'AFTER-TO', new Date(at(20).getTime() + 1000));
+  }
+
+  it('includes events exactly at from and exactly at to, excludes those just outside', async () => {
+    const { events, service } = setup();
+    await storeAroundRange(events);
+
+    expect(await searchedCodes(service, { from: at(10), to: at(20) })).toEqual([
+      'AT-FROM',
+      'INSIDE',
+      'AT-TO',
+    ]);
+  });
+
+  it('applies from alone as an inclusive lower bound', async () => {
+    const { events, service } = setup();
+    await storeAroundRange(events);
+
+    expect(await searchedCodes(service, { from: at(15) })).toEqual(['INSIDE', 'AT-TO', 'AFTER-TO']);
+  });
+
+  it('applies to alone as an inclusive upper bound, still upcoming only', async () => {
+    const { events, service } = setup();
+    await store(events, 'PAST', at(-1));
+    await storeAroundRange(events);
+
+    expect(await searchedCodes(service, { to: at(10) })).toEqual(['BEFORE-FROM', 'AT-FROM']);
+  });
+
+  it('matches only events at exactly that instant when from equals to', async () => {
+    const { events, service } = setup();
+    await storeAroundRange(events);
+
+    expect(await searchedCodes(service, { from: at(15), to: at(15) })).toEqual(['INSIDE']);
+  });
+
+  it('does not bring back past events when from is in the past', async () => {
+    const { events, service } = setup();
+    await store(events, 'PAST', at(-2));
+    await store(events, 'UPCOMING', at(2));
+
+    expect(await searchedCodes(service, { from: at(-5), to: at(5) })).toEqual(['UPCOMING']);
+  });
+
+  it('excludes an event exactly at now even when from equals now (strict cutoff wins)', async () => {
+    const { events, service } = setup();
+    await store(events, 'AT-NOW', new Date(NOW));
+    await store(events, 'NEXT-SECOND', new Date(NOW.getTime() + 1000));
+
+    expect(await searchedCodes(service, { from: new Date(NOW) })).toEqual(['NEXT-SECOND']);
+  });
+
+  it('returns an empty list when to is in the past', async () => {
+    const { events, service } = setup();
+    await store(events, 'PAST', at(-2));
+    await store(events, 'UPCOMING', at(2));
+
+    expect(await searchedCodes(service, { to: at(-1) })).toEqual([]);
+  });
+
+  it('combines the range with category (AND)', async () => {
+    const { events, service } = setup();
+    await store(events, 'CONCERT-IN', at(12), Category.CONCERT);
+    await store(events, 'SPORTS-IN', at(13), Category.SPORTS);
+    await store(events, 'CONCERT-OUT', at(30), Category.CONCERT);
+
+    expect(
+      await searchedCodes(service, { from: at(10), to: at(20), category: Category.CONCERT }),
+    ).toEqual(['CONCERT-IN']);
+  });
+
+  it('passes the range to the repository with the injected clock time', async () => {
+    const { events, service } = setup();
+    const searchSpy = jest.spyOn(events, 'search');
+
+    await service.search({ from: at(1), to: at(2) }).catch(() => undefined);
+
+    expect(searchSpy).toHaveBeenCalledWith({ from: at(1), to: at(2) }, NOW);
+  });
+});

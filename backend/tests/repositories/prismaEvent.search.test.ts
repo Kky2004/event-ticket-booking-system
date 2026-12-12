@@ -236,3 +236,100 @@ describe('PrismaEventRepository.search by category (test database)', () => {
     expect(await searchedCodes({ category: Category.SPORTS })).toEqual([]);
   });
 });
+
+/**
+ * Rows are returned only if dateTime > after (strict) AND from <= dateTime <= to (inclusive),
+ * so a `from` at or before `after` never brings back earlier rows.
+ */
+describe('PrismaEventRepository.search by date range (test database)', () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  let prisma: PrismaClient;
+  let repository: PrismaEventRepository;
+
+  beforeAll(() => {
+    prisma = createTestPrismaClient();
+    repository = new PrismaEventRepository(prisma);
+  });
+
+  beforeEach(async () => {
+    await resetDb(prisma);
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  /** AFTER plus `hours` (negative for earlier). */
+  function at(hours: number): Date {
+    return new Date(AFTER.getTime() + hours * HOUR_MS);
+  }
+
+  async function store(eventCode: string, dateTime: Date, name = 'Some Event'): Promise<void> {
+    await makeEvent(prisma, { eventCode, dateTime, name });
+  }
+
+  async function searchedCodes(filters: EventSearchFilters): Promise<string[] | undefined> {
+    const found = await repository.search(filters, AFTER).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  /** Rows at AFTER+10h-1s, +10h (from), +15h, +20h (to) and +20h+1s. */
+  async function storeAroundRange(): Promise<void> {
+    await store('BEFORE-FROM', new Date(at(10).getTime() - SECOND_MS));
+    await store('AT-FROM', at(10));
+    await store('INSIDE', at(15));
+    await store('AT-TO', at(20));
+    await store('AFTER-TO', new Date(at(20).getTime() + SECOND_MS));
+  }
+
+  it('includes rows exactly at from and exactly at to, excludes those just outside', async () => {
+    await storeAroundRange();
+
+    expect(await searchedCodes({ from: at(10), to: at(20) })).toEqual([
+      'AT-FROM',
+      'INSIDE',
+      'AT-TO',
+    ]);
+  });
+
+  it('applies from alone as an inclusive lower bound', async () => {
+    await storeAroundRange();
+
+    expect(await searchedCodes({ from: at(15) })).toEqual(['INSIDE', 'AT-TO', 'AFTER-TO']);
+  });
+
+  it('applies to alone as an inclusive upper bound, still only after `after`', async () => {
+    await store('EARLIER', at(-1));
+    await storeAroundRange();
+
+    expect(await searchedCodes({ to: at(10) })).toEqual(['BEFORE-FROM', 'AT-FROM']);
+  });
+
+  it('matches only rows at exactly that instant when from equals to', async () => {
+    await storeAroundRange();
+
+    expect(await searchedCodes({ from: at(15), to: at(15) })).toEqual(['INSIDE']);
+  });
+
+  it('does not return rows at or before `after` when from is earlier', async () => {
+    await store('EARLIER', at(-2));
+    await store('AT-AFTER', new Date(AFTER));
+    await store('LATER', at(2));
+
+    expect(await searchedCodes({ from: at(-5), to: at(5) })).toEqual(['LATER']);
+  });
+
+  it('combines the range with name (AND)', async () => {
+    await store('ROCK-IN', at(12), 'Rock Night');
+    await store('JAZZ-IN', at(13), 'Jazz Evening');
+    await store('ROCK-OUT', at(30), 'Rock Late');
+
+    expect(await searchedCodes({ from: at(10), to: at(20), name: 'rock' })).toEqual(['ROCK-IN']);
+  });
+
+  it('returns an empty list when no row is in the range', async () => {
+    await store('LATER', at(30));
+
+    expect(await searchedCodes({ from: at(10), to: at(20) })).toEqual([]);
+  });
+});

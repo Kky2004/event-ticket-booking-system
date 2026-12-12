@@ -26,6 +26,10 @@ export interface EventSearchFilters {
   venue?: string;
   /** Exact category. */
   category?: Category;
+  /** Earliest dateTime, inclusive. The upcoming cutoff (strictly after now) still applies. */
+  from?: Date;
+  /** Latest dateTime, inclusive. */
+  to?: Date;
 }
 
 /** Persistence operations the event service needs. */
