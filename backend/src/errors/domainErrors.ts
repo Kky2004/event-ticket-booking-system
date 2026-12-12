@@ -120,3 +120,12 @@ export function insufficientSeatsError(): BadRequestError {
 export function eventAlreadyStartedError(): BadRequestError {
   return new BadRequestError('EVENT_ALREADY_STARTED', 'This event has already started');
 }
+
+/**
+ * Not implemented yet (RED stub).
+ *
+ * @returns A placeholder error.
+ */
+export function bookingNotFoundError(): NotFoundError {
+  return new NotFoundError('NOT_IMPLEMENTED', 'Not implemented');
+}

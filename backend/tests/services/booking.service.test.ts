@@ -678,3 +678,175 @@ describe('BookingService.cancel', () => {
     expect((await events.findById(jazz.id))?.seatsAvailable).toBe(16);
   });
 });
+
+describe('BookingService.cancel owner check and unknown booking', () => {
+  const OWNER_ID = USER_ID;
+  const CANCEL_TIME = new Date('2026-12-20T08:30:00.000Z');
+
+  /** Rock (10 seats) with the owner's booking of 3 (7 seats left); clock at NOW. */
+  async function setupWithBooking() {
+    const context = setup();
+    const { events, service } = context;
+    const rock = await events.create(eventData({ seatsAvailable: 10 }));
+    const booking = await service.book({ userId: OWNER_ID, eventId: rock.id, tickets: 3 });
+    return { ...context, rock, booking };
+  }
+
+  /** Runs a cancel expected to fail and returns the rejection reason (or a marker string). */
+  async function failedCancel(
+    service: BookingService,
+    userId: string,
+    bookingId: string,
+  ): Promise<unknown> {
+    return service.cancel(userId, bookingId).then(
+      () => 'cancel unexpectedly succeeded',
+      (error: unknown) => error,
+    );
+  }
+
+  async function seatsOf(events: InMemoryEventRepository, eventId: string) {
+    return (await events.findById(eventId))?.seatsAvailable;
+  }
+
+  describe('unknown booking id', () => {
+    it('rejects with a 404 NOT_FOUND "Booking not found" error', async () => {
+      const { service } = await setupWithBooking();
+
+      const error = await failedCancel(service, OWNER_ID, 'no-such-booking');
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Booking not found',
+      });
+    });
+
+    it('never calls repository cancel', async () => {
+      const { bookings, service } = await setupWithBooking();
+      const cancel = jest.spyOn(bookings, 'cancel');
+
+      await failedCancel(service, OWNER_ID, 'no-such-booking');
+
+      expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it('leaves every booking and the seats unchanged', async () => {
+      const { events, bookings, service, rock, booking } = await setupWithBooking();
+
+      await failedCancel(service, OWNER_ID, 'no-such-booking');
+
+      expect(bookings.bookings).toEqual([booking]);
+      expect(await seatsOf(events, rock.id)).toBe(7);
+    });
+  });
+
+  describe.each([
+    ['another user', 'user-2'],
+    ['an admin who did not make the booking', 'admin-1'],
+  ])('cancelled by %s', (_label, callerId) => {
+    it('rejects with a 403 NOT_BOOKING_OWNER error', async () => {
+      const { booking, service } = await setupWithBooking();
+
+      const error = await failedCancel(service, callerId, booking.id);
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 403,
+        code: 'NOT_BOOKING_OWNER',
+        message: 'You can only cancel your own bookings',
+      });
+    });
+
+    it("never reveals the owner's id or any booking details", async () => {
+      const { booking, service } = await setupWithBooking();
+
+      const error = await failedCancel(service, callerId, booking.id);
+
+      expect(error).toBeInstanceOf(AppError);
+      const { message, details } = error as AppError;
+      expect(details).toBeUndefined();
+      for (const secret of [OWNER_ID, booking.id, booking.eventId, '59.97', 'CONFIRMED']) {
+        expect(message).not.toContain(secret);
+      }
+    });
+
+    it('never calls repository cancel', async () => {
+      const { bookings, booking, service } = await setupWithBooking();
+      const cancel = jest.spyOn(bookings, 'cancel');
+
+      await failedCancel(service, callerId, booking.id);
+
+      expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it('leaves the booking (status, cancelledAt) and the seats unchanged', async () => {
+      const { events, bookings, booking, rock, service } = await setupWithBooking();
+
+      await failedCancel(service, callerId, booking.id);
+
+      expect(await bookings.findById(booking.id)).toEqual(booking);
+      expect(await seatsOf(events, rock.id)).toBe(7);
+    });
+  });
+
+  it('applies the owner check to an already cancelled booking too (403, state unchanged)', async () => {
+    const events = new InMemoryEventRepository();
+    const bookings = new InMemoryBookingRepository(events);
+    let now = NOW;
+    const service = new BookingService(bookings, events, { now: () => now });
+    const rock = await events.create(eventData({ seatsAvailable: 10 }));
+    const booking = await service.book({ userId: OWNER_ID, eventId: rock.id, tickets: 3 });
+    now = CANCEL_TIME;
+    await service.cancel(OWNER_ID, booking.id);
+    const cancelled = await bookings.findById(booking.id);
+    expect(cancelled).toMatchObject({ status: 'CANCELLED', cancelledAt: CANCEL_TIME });
+    const cancel = jest.spyOn(bookings, 'cancel');
+
+    const error = await failedCancel(service, 'user-2', booking.id);
+
+    expect(error).toMatchObject({ statusCode: 403, code: 'NOT_BOOKING_OWNER' });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await bookings.findById(booking.id)).toEqual(cancelled);
+    expect(await seatsOf(events, rock.id)).toBe(10);
+  });
+
+  describe('when the booking disappears between the read and the write', () => {
+    /** Right after the service reads the booking, it is removed from the fake. */
+    async function setupVanishingBooking() {
+      const context = await setupWithBooking();
+      const { bookings, booking } = context;
+      const readBooking = bookings.findById.bind(bookings);
+      jest.spyOn(bookings, 'findById').mockImplementationOnce(async (id) => {
+        const snapshot = await readBooking(id);
+        bookings.bookings.splice(
+          bookings.bookings.findIndex((candidate) => candidate.id === booking.id),
+          1,
+        );
+        return snapshot;
+      });
+      return context;
+    }
+
+    it('rejects with the same 404 NOT_FOUND "Booking not found" from the repository', async () => {
+      const { booking, service } = await setupVanishingBooking();
+
+      const error = await failedCancel(service, OWNER_ID, booking.id);
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Booking not found',
+      });
+    });
+
+    it('leaves the seats unchanged', async () => {
+      const { events, booking, rock, service } = await setupVanishingBooking();
+
+      await failedCancel(service, OWNER_ID, booking.id);
+
+      expect(await seatsOf(events, rock.id)).toBe(7);
+    });
+  });
+});
