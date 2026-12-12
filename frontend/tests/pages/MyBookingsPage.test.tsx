@@ -40,7 +40,7 @@ function apiListing(reply: MyBooking[] | Promise<MyBooking[]>): FakeApi {
 
 function booking(id: string, name: string, overrides: Partial<MyBooking> = {}): MyBooking {
   const base = makeMyBooking();
-  return { ...base, id, ...overrides, event: { ...base.event, name, ...overrides.event } };
+  return { ...base, id, ...overrides, event: { ...base.event, ...overrides.event, name } };
 }
 
 const bookingList = () => screen.getByRole('list', { name: 'Bookings' });
