@@ -59,3 +59,19 @@ export function isUniqueViolationOn(error: unknown, model: string, field: string
 export function isRecordNotFound(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
 }
+
+/**
+ * Tells whether an error is a Prisma foreign-key violation (P2003) on one named constraint.
+ * Prisma 7.10.1 + PrismaPg reports it at meta.driverAdapterError.cause.constraint as
+ * `{ index: '<constraint name>' }` (confirmed in a real run for `Booking_userId_fkey`).
+ *
+ * @param error - The caught error.
+ * @param constraintName - The foreign key's name, e.g. `Booking_userId_fkey`.
+ * @returns True only for a P2003 whose constraint is the named one.
+ */
+export function isForeignKeyViolationOn(error: unknown, constraintName: string): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2003') {
+    return false;
+  }
+  return readConstraint(error.meta)?.index === constraintName;
+}

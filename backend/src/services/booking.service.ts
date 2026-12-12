@@ -14,7 +14,8 @@ import type { EventRepository } from '../repositories/event.repository';
 export interface BookTicketsInput {
   userId: string;
   eventId: string;
-  tickets: number;
+  /** Untyped on purpose: it may come straight from a JSON body; book() checks it. */
+  tickets: unknown;
 }
 
 /** Booking use cases. */
@@ -50,10 +51,11 @@ export class BookingService {
    *   read or at write time; nothing is stored and no seats change.
    */
   async book(input: BookTicketsInput): Promise<Booking> {
-    if (!isValidTicketCount(input.tickets)) {
+    const { userId, eventId, tickets } = input;
+    if (!isValidTicketCount(tickets)) {
       throw invalidTicketsError();
     }
-    const event = await this.events.findById(input.eventId);
+    const event = await this.events.findById(eventId);
     if (event === null) {
       throw eventNotFoundError();
     }
@@ -61,19 +63,21 @@ export class BookingService {
     if (event.dateTime.getTime() <= now.getTime()) {
       throw eventAlreadyStartedError();
     }
-    if (input.tickets > event.seatsAvailable) {
+    if (tickets > event.seatsAvailable) {
       throw insufficientSeatsError();
     }
     return this.bookings.book({
-      ...input,
-      totalPrice: event.ticketPrice.times(input.tickets),
+      userId,
+      eventId,
+      tickets,
+      totalPrice: event.ticketPrice.times(tickets),
       bookedAt: now,
     });
   }
 }
 
 /** True when `tickets` is a whole number from 1 to MAX_TICKETS (rejects NaN, Infinity, non-numbers). */
-function isValidTicketCount(tickets: unknown): boolean {
+function isValidTicketCount(tickets: unknown): tickets is number {
   return (
     typeof tickets === 'number' &&
     Number.isInteger(tickets) &&

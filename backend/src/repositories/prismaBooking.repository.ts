@@ -1,21 +1,47 @@
+import {
+  eventNotFoundError,
+  insufficientSeatsError,
+  unauthenticatedError,
+} from '../errors/domainErrors';
 import type { Booking, PrismaClient } from '../generated/prisma/client';
 import type { BookingRepository, NewBooking } from './booking.repository';
+import { isForeignKeyViolationOn } from './prismaErrors';
 
 /** BookingRepository backed by PostgreSQL through Prisma. */
 export class PrismaBookingRepository implements BookingRepository {
   /**
    * @param prisma - Connected Prisma client.
    */
-  // RED stub: protected only until book() uses it (private makes tsc flag it unused).
-  constructor(protected readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient) {}
 
   /**
-   * Not implemented yet (RED stub).
+   * Takes the seats and stores a CONFIRMED booking in one transaction. The seat decrement is
+   * a conditional update (`seatsAvailable >= tickets`), so concurrent bookings can never push
+   * seats below zero; if it matches no row, nothing is written and the event is looked up to
+   * tell a missing event from too few seats.
    *
-   * @param _data - The new booking's fields.
-   * @returns Never resolves successfully yet.
+   * @param data - The new booking's fields.
+   * @returns The stored booking.
+   * @throws {NotFoundError} NOT_FOUND if the event does not exist.
+   * @throws {BadRequestError} INSUFFICIENT_SEATS if fewer than `tickets` seats are left.
+   * @throws {UnauthorizedError} UNAUTHORIZED if the user does not exist (a valid token for a
+   *   deleted user: Prisma P2003 on Booking_userId_fkey); the seat change is rolled back.
    */
-  book(_data: NewBooking): Promise<Booking> {
-    return Promise.reject(new Error('Not implemented'));
+  async book(data: NewBooking): Promise<Booking> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.event.updateMany({
+          where: { id: data.eventId, seatsAvailable: { gte: data.tickets } },
+          data: { seatsAvailable: { decrement: data.tickets } },
+        });
+        if (count === 0) {
+          const exists = await tx.event.findUnique({ where: { id: data.eventId } });
+          throw exists === null ? eventNotFoundError() : insufficientSeatsError();
+        }
+        return tx.booking.create({ data });
+      });
+    } catch (error) {
+      throw isForeignKeyViolationOn(error, 'Booking_userId_fkey') ? unauthenticatedError() : error;
+    }
   }
 }

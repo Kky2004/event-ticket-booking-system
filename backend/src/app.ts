@@ -1,6 +1,7 @@
 import express from 'express';
 import type { Express } from 'express';
 import { createAuthController } from './controllers/auth.controller';
+import { createBookingController } from './controllers/booking.controller';
 import { createEventController } from './controllers/event.controller';
 import { createAuthenticate } from './middleware/authenticate';
 import { createErrorHandler } from './middleware/errorHandler';
@@ -10,9 +11,11 @@ import type { BookingRepository } from './repositories/booking.repository';
 import type { EventRepository } from './repositories/event.repository';
 import type { UserRepository } from './repositories/user.repository';
 import { createAuthRouter } from './routes/auth.routes';
+import { createBookingRouter } from './routes/booking.routes';
 import { createEventRouter } from './routes/event.routes';
 import { createHealthRouter } from './routes/health.routes';
 import { AuthService } from './services/auth.service';
+import { BookingService } from './services/booking.service';
 import { EventService } from './services/event.service';
 import type { PasswordHasher } from './services/security/passwordHasher';
 import type { TokenService } from './services/security/tokenService';
@@ -37,6 +40,7 @@ export interface AppDeps {
 export function createApp(deps: AppDeps): Express {
   const authService = new AuthService(deps.users, deps.passwordHasher, deps.tokenService);
   const eventService = new EventService(deps.events, deps.clock);
+  const bookingService = new BookingService(deps.bookings, deps.events, deps.clock);
   const authenticate = createAuthenticate(deps.tokenService);
 
   const app = express();
@@ -45,6 +49,7 @@ export function createApp(deps: AppDeps): Express {
   app.use('/api', createHealthRouter());
   app.use('/api/auth', createAuthRouter(createAuthController(authService)));
   app.use('/api/events', createEventRouter(createEventController(eventService), authenticate));
+  app.use('/api', createBookingRouter(createBookingController(bookingService), authenticate));
 
   app.use(notFoundHandler);
   app.use(
