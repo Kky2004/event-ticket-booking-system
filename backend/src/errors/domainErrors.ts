@@ -162,3 +162,12 @@ export function bookingAlreadyCancelledError(): ConflictError {
 export function eventHasBookingsError(): ConflictError {
   return new ConflictError('EVENT_HAS_BOOKINGS', 'This event has bookings and cannot be deleted');
 }
+
+/**
+ * Not implemented yet (RED stub).
+ *
+ * @returns A placeholder error.
+ */
+export function seatsLimitExceededError(): BadRequestError {
+  return new BadRequestError('NOT_IMPLEMENTED', 'Not implemented');
+}

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eventNotFoundError } from '../../../src/errors/domainErrors';
+import { eventNotFoundError, seatsLimitExceededError } from '../../../src/errors/domainErrors';
 import type { Event } from '../../../src/generated/prisma/client';
 import type {
   EventChanges,
@@ -7,6 +7,9 @@ import type {
   EventSearchFilters,
   NewEvent,
 } from '../../../src/repositories/event.repository';
+
+/** Maximum of the seatsAvailable column (PostgreSQL int4). */
+const SEATS_COLUMN_MAX = 2147483647;
 
 /** Test double for EventRepository that keeps events in an array (unit tests only). */
 export class InMemoryEventRepository implements EventRepository {
@@ -88,13 +91,17 @@ export class InMemoryEventRepository implements EventRepository {
 
   /**
    * Same contract as the Prisma version: one synchronous increment (atomic), bumping
-   * updatedAt; rejects with eventNotFoundError() for an unknown (e.g. just deleted) event.
+   * updatedAt; rejects with nothing changed: eventNotFoundError() for an unknown (e.g. just
+   * deleted) event, seatsLimitExceededError() if the total would pass 2147483647 at write time.
    */
   addSeats(id: string, seats: number): Promise<Event> {
     const index = this.events.findIndex((event) => event.id === id);
     const current = this.events[index];
     if (current === undefined) {
       return Promise.reject(eventNotFoundError());
+    }
+    if (current.seatsAvailable + seats > SEATS_COLUMN_MAX) {
+      return Promise.reject(seatsLimitExceededError());
     }
     const updated: Event = {
       ...current,

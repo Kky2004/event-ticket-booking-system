@@ -1,3 +1,4 @@
+import { AppError } from '../../src/errors/AppError';
 import { ConflictError, NotFoundError, ValidationError } from '../../src/errors/httpErrors';
 import { Prisma } from '../../src/generated/prisma/client';
 import { Category } from '../../src/generated/prisma/enums';
@@ -1136,5 +1137,189 @@ describe('EventService.addSeats', () => {
     expect(error).toBeInstanceOf(NotFoundError);
     expect(error).toMatchObject({ statusCode: 404, code: 'NOT_FOUND', message: 'Event not found' });
     expect(events.events).toHaveLength(0);
+  });
+});
+
+describe('EventService.addSeats validation and limit', () => {
+  const MAX_SEATS = 2147483647;
+  const invalidSeatsMessage = 'Seats must be a whole number from 1 to 2147483647';
+
+  /**
+   * Passes a value the type system would refuse as `seats`. The service is the last line of
+   * defence for values that reach it from untyped input (JSON bodies), so it must reject them.
+   */
+  function asSeats(value: unknown): number {
+    return value as number;
+  }
+
+  async function failedAddSeats(service: EventService, id: string, seats: unknown) {
+    return service.addSeats(id, asSeats(seats)).then(
+      () => 'addSeats unexpectedly succeeded',
+      (error: unknown) => error,
+    );
+  }
+
+  async function makeEvent(events: InMemoryEventRepository, seatsAvailable: number) {
+    return events.create({ ...input, ticketPrice: new Prisma.Decimal('49.99'), seatsAvailable });
+  }
+
+  describe.each([
+    ['0', 0],
+    ['-1', -1],
+    ['2.5', 2.5],
+    ['NaN', Number.NaN],
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['the string "5"', '5'],
+    ['null', null],
+    ['undefined', undefined],
+    ['2147483648 (above the maximum)', MAX_SEATS + 1],
+  ])('with seats = %s', (_label, seats) => {
+    it('rejects with a 400 INVALID_SEATS error on seats', async () => {
+      const { events, service } = setup();
+      const event = await makeEvent(events, 10);
+
+      const error = await failedAddSeats(service, event.id, seats);
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        code: 'INVALID_SEATS',
+        message: invalidSeatsMessage,
+        details: [{ path: 'seats', message: invalidSeatsMessage }],
+      });
+    });
+
+    it('never calls repository addSeats', async () => {
+      const { events, service } = setup();
+      const event = await makeEvent(events, 10);
+      const addSeats = jest.spyOn(events, 'addSeats');
+
+      await failedAddSeats(service, event.id, seats);
+
+      expect(addSeats).not.toHaveBeenCalled();
+    });
+
+    it('leaves the event unchanged', async () => {
+      const { events, service } = setup();
+      const event = await makeEvent(events, 10);
+
+      await failedAddSeats(service, event.id, seats);
+
+      expect(await events.findById(event.id)).toEqual(event);
+    });
+  });
+
+  it('checks seats before the event lookup: invalid seats for an unknown event -> 400', async () => {
+    const { events, service } = setup();
+    const findById = jest.spyOn(events, 'findById');
+
+    const error = await failedAddSeats(service, 'no-such-event', 0);
+
+    expect(error).toMatchObject({ statusCode: 400, code: 'INVALID_SEATS' });
+    expect(findById).not.toHaveBeenCalled();
+  });
+
+  it('accepts the smallest valid count, 1', async () => {
+    const { events, service } = setup();
+    const event = await makeEvent(events, 10);
+
+    const updated = await service.addSeats(event.id, 1).catch(() => undefined);
+
+    expect(updated?.seatsAvailable).toBe(11);
+  });
+
+  it('accepts reaching exactly 2147483647 seats', async () => {
+    const { events, service } = setup();
+    const event = await makeEvent(events, MAX_SEATS - 50);
+
+    const updated = await service.addSeats(event.id, 50).catch(() => undefined);
+
+    expect(updated?.seatsAvailable).toBe(MAX_SEATS);
+  });
+
+  describe.each([
+    ['one seat past the limit', MAX_SEATS - 50, 51],
+    ['an event already at the limit', MAX_SEATS, 1],
+    ['the largest valid count on an event with seats', 10, MAX_SEATS],
+  ])('exceeding 2147483647: %s', (_label, seatsAvailable, seats) => {
+    it('rejects with a 400 SEATS_LIMIT_EXCEEDED error', async () => {
+      const { events, service } = setup();
+      const event = await makeEvent(events, seatsAvailable);
+
+      const error = await failedAddSeats(service, event.id, seats);
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        code: 'SEATS_LIMIT_EXCEEDED',
+        message: 'Adding these seats would exceed the maximum number of seats for an event',
+      });
+    });
+
+    it('never reveals any seat count', async () => {
+      const { events, service } = setup();
+      const event = await makeEvent(events, seatsAvailable);
+
+      const error = await failedAddSeats(service, event.id, seats);
+
+      expect(error).toBeInstanceOf(AppError);
+      const { message, details } = error as AppError;
+      expect(JSON.stringify({ message, details })).not.toMatch(/\d/);
+    });
+
+    it('never calls repository addSeats', async () => {
+      const { events, service } = setup();
+      const event = await makeEvent(events, seatsAvailable);
+      const addSeats = jest.spyOn(events, 'addSeats');
+
+      await failedAddSeats(service, event.id, seats);
+
+      expect(addSeats).not.toHaveBeenCalled();
+    });
+
+    it('leaves the event unchanged', async () => {
+      const { events, service } = setup();
+      const event = await makeEvent(events, seatsAvailable);
+
+      await failedAddSeats(service, event.id, seats);
+
+      expect(await events.findById(event.id)).toEqual(event);
+    });
+  });
+
+  describe('when another admin adds seats between the read and the write', () => {
+    /**
+     * The event has 2147483547 seats (100 below the limit). Right after the service reads it,
+     * another admin adds 60 through the fake, so the service's 50 would pass the limit.
+     */
+    async function setupLostRace() {
+      const context = setup();
+      const { events } = context;
+      const event = await makeEvent(events, MAX_SEATS - 100);
+      const readEvent = events.findById.bind(events);
+      jest.spyOn(events, 'findById').mockImplementationOnce(async (id) => {
+        const snapshot = await readEvent(id);
+        await events.addSeats(event.id, 60);
+        return snapshot;
+      });
+      return { ...context, event };
+    }
+
+    it('rejects with the same 400 SEATS_LIMIT_EXCEEDED from the repository', async () => {
+      const { event, service } = await setupLostRace();
+
+      const error = await failedAddSeats(service, event.id, 50);
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({ statusCode: 400, code: 'SEATS_LIMIT_EXCEEDED' });
+    });
+
+    it("keeps only the other admin's seats", async () => {
+      const { events, event, service } = await setupLostRace();
+
+      await failedAddSeats(service, event.id, 50);
+
+      expect((await events.findById(event.id))?.seatsAvailable).toBe(MAX_SEATS - 40);
+    });
   });
 });
