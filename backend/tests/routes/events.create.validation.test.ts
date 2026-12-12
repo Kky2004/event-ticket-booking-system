@@ -62,7 +62,7 @@ describe('POST /api/events validation', () => {
     expect(response.status).toBe(400);
     const body = response.body as ErrorBody;
     expect(body.error.code).toBe('VALIDATION_ERROR');
-    expect(body.error.message).toBe('Invalid request body');
+    expect(body.error.message).toBe('Invalid request');
     expect(body.error.details).toEqual([
       { path, message: message ?? (expect.any(String) as string) },
     ]);
@@ -270,7 +270,7 @@ describe('POST /api/events validation', () => {
     const notAnObject = {
       error: {
         code: 'VALIDATION_ERROR',
-        message: 'Invalid request body',
+        message: 'Invalid request',
         details: [{ path: 'body', message: 'Request body must be a JSON object' }],
       },
     };

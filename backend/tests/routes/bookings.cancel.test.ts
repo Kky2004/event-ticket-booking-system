@@ -124,7 +124,7 @@ describe('POST /api/bookings/:id/cancel', () => {
       expect(response.body).toEqual({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Invalid request body',
+          message: 'Invalid request',
           details: [{ path: 'id', message: 'Booking id must be a valid UUID' }],
         },
       });

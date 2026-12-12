@@ -84,7 +84,7 @@ describe('DELETE /api/events/:id', () => {
       expect(response.body).toEqual({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Invalid request body',
+          message: 'Invalid request',
           details: [{ path: 'id', message: 'Event id must be a valid UUID' }],
         },
       });

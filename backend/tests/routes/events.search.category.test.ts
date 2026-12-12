@@ -121,6 +121,7 @@ describe('GET /api/events/search by category', () => {
     expect(response.status).toBe(400);
     const body = response.body as ErrorBody;
     expect(body.error.code).toBe('VALIDATION_ERROR');
+    expect(body.error.message).toBe('Invalid request');
     expect(body.error.details).toEqual([{ path: 'category', message: ALLOWED_MESSAGE }]);
   });
 

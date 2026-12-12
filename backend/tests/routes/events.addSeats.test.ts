@@ -166,7 +166,7 @@ describe('POST /api/events/:id/add-seats', () => {
       expect(response.body).toEqual({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Invalid request body',
+          message: 'Invalid request',
           details: [{ path: 'id', message: 'Event id must be a valid UUID' }],
         },
       });
@@ -180,7 +180,7 @@ describe('POST /api/events/:id/add-seats', () => {
       expect(response.body).toEqual({
         error: {
           code: 'VALIDATION_ERROR',
-          message: 'Invalid request body',
+          message: 'Invalid request',
           details: [{ path: 'body', message: 'Request body must be a JSON object' }],
         },
       });

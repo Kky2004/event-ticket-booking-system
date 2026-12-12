@@ -40,7 +40,7 @@ describe('POST /api/auth/register validation', () => {
     expect(response.status).toBe(400);
     const body = response.body as ErrorBody;
     expect(body.error.code).toBe('VALIDATION_ERROR');
-    expect(body.error.message).toBe('Invalid request body');
+    expect(body.error.message).toBe('Invalid request');
     const reportedPaths = (body.error.details ?? []).map((detail) => detail.path);
     expect(reportedPaths).toEqual(expect.arrayContaining(paths));
     for (const detail of body.error.details ?? []) {

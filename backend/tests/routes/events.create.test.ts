@@ -91,7 +91,7 @@ describe('POST /api/events (admin)', () => {
     expect(response.body).toEqual({
       error: {
         code: 'VALIDATION_ERROR',
-        message: 'Invalid request body',
+        message: 'Invalid request',
         details: [{ path: 'dateTime', message: 'Event date and time must be in the future' }],
       },
     });
