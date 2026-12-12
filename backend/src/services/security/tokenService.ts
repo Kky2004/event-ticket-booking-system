@@ -41,6 +41,8 @@ export interface TokenService {
 const verifiedClaimsSchema = z.object({
   sub: z.string().min(1),
   role: z.enum(Role),
+  // Required so a token can never be valid forever; jwt.verify has already checked it.
+  exp: z.number(),
 });
 
 /** TokenService issuing and verifying HS256-signed JWTs (jsonwebtoken). */
@@ -78,7 +80,7 @@ export class JwtTokenService implements TokenService {
 
   /**
    * Verifies a token: HS256 only, signed with this secret, not expired according to the
-   * injected Clock, and carrying a non-empty string `sub` and a known `role`.
+   * injected Clock, and carrying a non-empty string `sub`, a known `role` and a numeric `exp`.
    *
    * @param token - An access token from a client.
    * @returns The verified `sub` and `role`.
@@ -99,6 +101,6 @@ export class JwtTokenService implements TokenService {
     if (!claims.success) {
       throw new InvalidTokenError('token payload has missing or invalid claims');
     }
-    return claims.data;
+    return { sub: claims.data.sub, role: claims.data.role };
   }
 }
