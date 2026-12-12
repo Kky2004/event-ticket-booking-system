@@ -9,6 +9,21 @@ export const CATEGORIES = ['CONCERT', 'CONFERENCE', 'SPORTS', 'THEATRE'] as cons
 /** An event category. */
 export type Category = (typeof CATEGORIES)[number];
 
+/** Every user role. */
+export const ROLES = ['USER', 'ADMIN'] as const;
+
+/** A user's role: USER books tickets, ADMIN also manages events. */
+export type Role = (typeof ROLES)[number];
+
+/** A user as the auth endpoints return them (never the password hash). */
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  createdAt: string;
+}
+
 /** A booking's state. */
 export type BookingStatus = 'CONFIRMED' | 'CANCELLED';
 
