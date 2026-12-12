@@ -196,6 +196,7 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 
 **7. Add seats**
 45. EventService.addSeats increments seats (unit); 404 unknown event.
+    Done as unit tests only (fake repos + fixed Clock). `EventService.addSeats(id, seats)`: `findById` (unknown → 404 via `eventNotFoundError()`, repository not called) → `EventRepository.addSeats`, one atomic increment (never read-then-write), so two admins adding seats at once cannot lose an update; it rejects with the same 404 if the event vanishes between the read and the write. Returns the updated event; only `seatsAvailable` (and `updatedAt`) change. **Adding seats to an event that has already started is allowed** (the kata has no rule against it). Validation of `seats` and the 2147483647 limit: cycle 46; the Prisma `addSeats`: cycle 47.
 46. seats must be integer ≥ 1 → 400.
 47. `POST /api/events/:id/add-seats` integration: 200 with new count; 401 / 403 for non-admin.
 

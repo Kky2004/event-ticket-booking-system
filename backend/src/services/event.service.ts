@@ -158,13 +158,19 @@ export class EventService {
   }
 
   /**
-   * Not implemented yet (RED stub).
+   * Adds seats to an event through one atomic repository increment, so concurrent additions
+   * are never lost. Events that have already started may get seats too (no rule forbids it).
+   * (Validating `seats` and the 2147483647 limit: cycle 46.)
    *
-   * @param _id - Id of the event.
-   * @param _seats - How many seats to add.
-   * @returns Never resolves successfully yet.
+   * @param id - Id of the event.
+   * @param seats - How many seats to add.
+   * @returns The updated event; only seatsAvailable (and updatedAt) change.
+   * @throws {NotFoundError} NOT_FOUND if no event has that id, when read or at write time.
    */
-  addSeats(_id: string, _seats: number): Promise<Event> {
-    return Promise.reject(new Error('Not implemented'));
+  async addSeats(id: string, seats: number): Promise<Event> {
+    if ((await this.events.findById(id)) === null) {
+      throw eventNotFoundError();
+    }
+    return this.events.addSeats(id, seats);
   }
 }
