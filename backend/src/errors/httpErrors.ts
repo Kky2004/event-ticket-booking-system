@@ -23,3 +23,15 @@ export class ValidationError extends AppError {
     this.name = 'ValidationError';
   }
 }
+
+/** 401 Unauthorized: missing or invalid credentials. */
+export class UnauthorizedError extends AppError {
+  /**
+   * @param code - Stable error code, e.g. `INVALID_CREDENTIALS`.
+   * @param message - Human-readable explanation for the client.
+   */
+  constructor(code: string, message: string) {
+    super(401, code, message);
+    this.name = 'UnauthorizedError';
+  }
+}

@@ -1,4 +1,4 @@
-import { ConflictError } from '../../src/errors/httpErrors';
+import { ConflictError, UnauthorizedError } from '../../src/errors/httpErrors';
 import { AuthService } from '../../src/services/auth.service';
 import { FakePasswordHasher } from '../helpers/fakes/fakePasswordHasher';
 import { FakeTokenService } from '../helpers/fakes/fakeTokenService';
@@ -9,8 +9,9 @@ const input = { email: 'asha@example.com', name: 'Asha', password: 'S3cure!pass'
 function setup() {
   const users = new InMemoryUserRepository();
   const tokens = new FakeTokenService();
-  const service = new AuthService(users, new FakePasswordHasher(), tokens);
-  return { users, tokens, service };
+  const passwordHasher = new FakePasswordHasher();
+  const service = new AuthService(users, passwordHasher, tokens);
+  return { users, tokens, passwordHasher, service };
 }
 
 describe('AuthService.register', () => {
@@ -116,5 +117,86 @@ describe('AuthService.login', () => {
     expect(result).toBeDefined();
     expect(result?.user).not.toHaveProperty('passwordHash');
     expect(JSON.stringify(result)).not.toContain('hashed:');
+  });
+});
+
+describe('AuthService.login with invalid credentials', () => {
+  async function registeredUser() {
+    const context = setup();
+    await context.service.register(input);
+    return context;
+  }
+
+  /** Runs a login expected to fail and returns the rejection reason. */
+  async function failedLogin(service: AuthService, email: string, password: string) {
+    return service.login({ email, password }).then(
+      () => {
+        throw new Error('login unexpectedly succeeded');
+      },
+      (error: unknown) => error,
+    );
+  }
+
+  it('rejects a wrong password with UnauthorizedError INVALID_CREDENTIALS (401)', async () => {
+    const { service } = await registeredUser();
+
+    const error = await failedLogin(service, input.email, 'Wr0ng!password');
+
+    expect(error).toBeInstanceOf(UnauthorizedError);
+    expect(error).toMatchObject({ statusCode: 401, code: 'INVALID_CREDENTIALS' });
+  });
+
+  it('rejects an unknown email with UnauthorizedError INVALID_CREDENTIALS (401)', async () => {
+    const { service } = await registeredUser();
+
+    const error = await failedLogin(service, 'nobody@example.com', input.password);
+
+    expect(error).toBeInstanceOf(UnauthorizedError);
+    expect(error).toMatchObject({ statusCode: 401, code: 'INVALID_CREDENTIALS' });
+  });
+
+  it('gives identical errors for both cases that reveal neither the email nor what was wrong', async () => {
+    const { service } = await registeredUser();
+
+    const wrongPassword = (await failedLogin(
+      service,
+      input.email,
+      'Wr0ng!password',
+    )) as UnauthorizedError;
+    const unknownEmail = (await failedLogin(
+      service,
+      'nobody@example.com',
+      input.password,
+    )) as UnauthorizedError;
+
+    const summary = (error: UnauthorizedError) => ({
+      statusCode: error.statusCode,
+      code: error.code,
+      message: error.message,
+    });
+    expect(summary(wrongPassword)).toEqual(summary(unknownEmail));
+    expect(wrongPassword.code).toBe('INVALID_CREDENTIALS');
+    expect(wrongPassword.message).toBe('Invalid email or password');
+    expect(wrongPassword.message).not.toContain(input.email);
+    expect(unknownEmail.message).not.toContain('nobody@example.com');
+  });
+
+  it('issues no token for either failure', async () => {
+    const { service, tokens } = await registeredUser();
+
+    await failedLogin(service, input.email, 'Wr0ng!password');
+    await failedLogin(service, 'nobody@example.com', input.password);
+
+    expect(tokens.signed).toEqual([]);
+  });
+
+  it('still runs a password comparison when the email is unknown', async () => {
+    const { service, passwordHasher } = await registeredUser();
+    const compareSpy = jest.spyOn(passwordHasher, 'compare');
+
+    await failedLogin(service, 'nobody@example.com', input.password);
+
+    expect(compareSpy).toHaveBeenCalledTimes(1);
+    expect(compareSpy).toHaveBeenCalledWith(input.password, expect.any(String));
   });
 });
