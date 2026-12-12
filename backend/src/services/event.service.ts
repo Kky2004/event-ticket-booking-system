@@ -75,8 +75,10 @@ export class EventService {
 
   /**
    * Partially updates an event. Only the provided fields change; seatsAvailable is not
-   * updatable here. The existence check runs first, so an unknown id is a 404 even if the
-   * input is also invalid. Other fields of an event that has already started may be edited.
+   * updatable here. Checks run in this order: existence (404), input rules (400), eventCode
+   * conflict (409); nothing is written if any fails. Keeping the event's own code (in any
+   * case or spacing) is not a conflict. Other fields of an event that has already started
+   * may be edited.
    *
    * @param id - Id of the event to change.
    * @param input - The fields to change; a new eventCode is normalised, a new ticketPrice
@@ -85,9 +87,11 @@ export class EventService {
    * @throws {NotFoundError} NOT_FOUND if no event has that id.
    * @throws {ValidationError} VALIDATION_ERROR on `eventCode` if it is empty after trimming,
    *   or on `dateTime` if it is not after the current time.
+   * @throws {ConflictError} EVENT_CODE_TAKEN if another event already has the new code.
    */
   async update(id: string, input: UpdateEventInput): Promise<Event> {
-    if ((await this.events.findById(id)) === null) {
+    const existing = await this.events.findById(id);
+    if (existing === null) {
       throw eventNotFoundError();
     }
     const { eventCode, dateTime, ticketPrice, ...otherFields } = input;
@@ -104,6 +108,12 @@ export class EventService {
     }
     if (ticketPrice !== undefined) {
       changes.ticketPrice = new Prisma.Decimal(ticketPrice);
+    }
+    if (changes.eventCode !== undefined && changes.eventCode !== existing.eventCode) {
+      const holder = await this.events.findByCode(changes.eventCode);
+      if (holder !== null && holder.id !== id) {
+        throw eventCodeTakenError();
+      }
     }
     return this.events.update(id, changes);
   }

@@ -52,18 +52,20 @@ export class PrismaEventRepository implements EventRepository {
    * @returns The updated event.
    * @throws {NotFoundError} NOT_FOUND if the row does not exist (Prisma P2025), e.g. when it
    *   was deleted after the service's existence check.
+   * @throws {ConflictError} EVENT_CODE_TAKEN if the eventCode unique constraint is violated,
+   *   e.g. when two updates to the same new code race past the service's check.
    */
   async update(id: string, changes: EventChanges): Promise<Event> {
     try {
       return await this.prisma.event.update({ where: { id }, data: changes });
     } catch (error) {
-      throw isRecordNotFound(error) ? eventNotFoundError() : error;
+      throw isRecordNotFound(error) ? eventNotFoundError() : toDomainWriteError(error);
     }
   }
 }
 
 /**
- * Translates an error from an event write (create now, update in cycle 22): a unique violation
+ * Translates an error from an event write (create or update): a unique violation
  * on eventCode becomes the same EVENT_CODE_TAKEN error EventService throws; anything else is
  * returned unchanged so it surfaces as a 500.
  */
