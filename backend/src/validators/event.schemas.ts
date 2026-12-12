@@ -217,3 +217,14 @@ export const searchEventsQuerySchema = z
 
 /** The parsed search query, as validateQuery stores it in `res.locals.query`. */
 export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
+
+/**
+ * Body of POST /api/events/:id/add-seats. Only checks that the body is a JSON object; `seats`
+ * is passed through as is, even when missing (hence `.optional()`: zod 4 makes a bare
+ * `unknown()` key required), since EventService owns the INVALID_SEATS rule. Unknown fields
+ * are stripped.
+ */
+export const addSeatsSchema = z.object({ seats: z.unknown().optional() }, bodyMustBeObject);
+
+/** The parsed body of POST /api/events/:id/add-seats. */
+export type AddSeatsBody = z.infer<typeof addSeatsSchema>;

@@ -1,7 +1,7 @@
 import type { RequestHandler } from 'express';
 import type { Event } from '../generated/prisma/client';
 import type { CreateEventInput, EventService, UpdateEventInput } from '../services/event.service';
-import type { SearchEventsQuery } from '../validators/event.schemas';
+import type { AddSeatsBody, SearchEventsQuery } from '../validators/event.schemas';
 
 /** HTTP handlers for events. */
 export interface EventController {
@@ -10,6 +10,7 @@ export interface EventController {
   search: RequestHandler;
   update: RequestHandler<{ id: string }>;
   delete: RequestHandler<{ id: string }>;
+  addSeats: RequestHandler<{ id: string }>;
 }
 
 /** An event as exposed by the API: ticketPrice is a JSON number instead of a Decimal string. */
@@ -54,6 +55,11 @@ export function createEventController(eventService: EventService): EventControll
     delete: async (req, res) => {
       await eventService.delete(req.params.id);
       res.status(204).end();
+    },
+    addSeats: async (req, res) => {
+      const { seats } = req.body as AddSeatsBody;
+      const event = await eventService.addSeats(req.params.id, seats);
+      res.status(200).json({ event: toEventResponse(event) });
     },
   };
 }

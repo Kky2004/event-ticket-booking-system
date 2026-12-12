@@ -2,6 +2,8 @@ import {
   eventCodeTakenError,
   eventHasBookingsError,
   eventNotFoundError,
+  MAX_SEATS,
+  seatsLimitExceededError,
 } from '../errors/domainErrors';
 import type { Event, Prisma, PrismaClient } from '../generated/prisma/client';
 import type {
@@ -104,14 +106,31 @@ export class PrismaEventRepository implements EventRepository {
   }
 
   /**
-   * Not implemented yet (RED stub; the Prisma version comes with cycle 47).
+   * Adds seats with one atomic, conditional statement: the increment happens in the database
+   * (never read-then-write) and only while the total stays within MAX_SEATS, so concurrent
+   * additions are never lost and can never pass the limit together. If it matches no row,
+   * nothing is written and the event is looked up to tell a missing event from the limit.
    *
-   * @param _id - Id of the event.
-   * @param _seats - How many seats to add.
-   * @returns Never resolves successfully yet.
+   * @param id - Id of the event.
+   * @param seats - How many seats to add.
+   * @returns The updated event, read right after the increment (so it may already include
+   *   another admin's concurrent addition).
+   * @throws {NotFoundError} NOT_FOUND if no event has that id.
+   * @throws {BadRequestError} SEATS_LIMIT_EXCEEDED if the total would pass MAX_SEATS.
    */
-  addSeats(_id: string, _seats: number): Promise<Event> {
-    return Promise.reject(new Error('Not implemented'));
+  async addSeats(id: string, seats: number): Promise<Event> {
+    const { count } = await this.prisma.event.updateMany({
+      where: { id, seatsAvailable: { lte: MAX_SEATS - seats } },
+      data: { seatsAvailable: { increment: seats } },
+    });
+    const event = await this.prisma.event.findUnique({ where: { id } });
+    if (event === null) {
+      throw eventNotFoundError();
+    }
+    if (count === 0) {
+      throw seatsLimitExceededError();
+    }
+    return event;
   }
 }
 

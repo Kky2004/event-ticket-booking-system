@@ -4,6 +4,7 @@ import type { EventController } from '../controllers/event.controller';
 import { requireAdmin } from '../middleware/requireAdmin';
 import { validate, validateParams, validateQuery } from '../middleware/validate';
 import {
+  addSeatsSchema,
   createEventSchema,
   eventIdParamsSchema,
   searchEventsQuerySchema,
@@ -11,7 +12,8 @@ import {
 } from '../validators/event.schemas';
 
 /**
- * Creates the events router: `POST /`, `PUT /:id` and `DELETE /:id` for admins, `GET /` and
+ * Creates the events router: `POST /`, `PUT /:id`, `DELETE /:id` and `POST /:id/add-seats` for
+ * admins (add-seats: id format, then body is an object; the service owns INVALID_SEATS), `GET /` and
  * `GET /search` for any authenticated user. PUT checks the id format before the body.
  * `/search` is registered before every `/:id` route so it is never taken for an event id, and
  * validates its query string after authentication.
@@ -46,6 +48,14 @@ export function createEventRouter(
     requireAdmin,
     validateParams(eventIdParamsSchema),
     controller.delete,
+  );
+  router.post(
+    '/:id/add-seats',
+    authenticate,
+    requireAdmin,
+    validateParams(eventIdParamsSchema),
+    validate(addSeatsSchema),
+    controller.addSeats,
   );
   return router;
 }
