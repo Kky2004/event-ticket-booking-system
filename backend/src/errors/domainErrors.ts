@@ -1,4 +1,4 @@
-import { ConflictError, UnauthorizedError } from './httpErrors';
+import { ConflictError, ForbiddenError, UnauthorizedError } from './httpErrors';
 
 /**
  * The error for registering an email that already has an account. Shared by the service
@@ -28,4 +28,13 @@ export function invalidCredentialsError(): UnauthorizedError {
  */
 export function unauthenticatedError(): UnauthorizedError {
   return new UnauthorizedError('UNAUTHORIZED', 'Missing or invalid access token');
+}
+
+/**
+ * The error for an authenticated caller who is not an admin.
+ *
+ * @returns A 403 ForbiddenError with code FORBIDDEN.
+ */
+export function adminRequiredError(): ForbiddenError {
+  return new ForbiddenError('FORBIDDEN', 'Admin access required');
 }
