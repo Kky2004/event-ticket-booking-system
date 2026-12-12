@@ -769,7 +769,6 @@ Lines        : 98.8% ( 990/1002 )
 
 ### Tools used
 - **Claude Code** (Anthropic): wrote most of the backend and frontend code and tests, one TDD cycle at a time.
-- **Claude in claude.ai (chat)**: used as a planning and review partner. It helped me set up the workflow, review Claude Code's plans and commit summaries, decide whether to approve each cycle, and write the prompts I gave Claude Code.
 
 ### How I used them
 1. **Rules first.** Before any code, I wrote a `CLAUDE.md` with the strict Red-Green-Refactor workflow, the commit message format, and the business rules from the assessment. Claude Code read it in every session.
