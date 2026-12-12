@@ -1,4 +1,4 @@
-import { ConflictError } from './httpErrors';
+import { ConflictError, UnauthorizedError } from './httpErrors';
 
 /**
  * The error for registering an email that already has an account. Shared by the service
@@ -8,4 +8,14 @@ import { ConflictError } from './httpErrors';
  */
 export function emailTakenError(): ConflictError {
   return new ConflictError('EMAIL_TAKEN', 'An account with this email already exists');
+}
+
+/**
+ * The error for a failed login. Deliberately identical for an unknown email and a wrong
+ * password, so responses do not reveal which accounts exist.
+ *
+ * @returns A 401 UnauthorizedError with code INVALID_CREDENTIALS.
+ */
+export function invalidCredentialsError(): UnauthorizedError {
+  return new UnauthorizedError('INVALID_CREDENTIALS', 'Invalid email or password');
 }

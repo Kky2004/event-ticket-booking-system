@@ -1,4 +1,5 @@
-import { emailTakenError } from '../errors/domainErrors';
+import { randomBytes } from 'node:crypto';
+import { emailTakenError, invalidCredentialsError } from '../errors/domainErrors';
 import type { User } from '../generated/prisma/client';
 import type { UserRepository } from '../repositories/user.repository';
 import { normalizeEmail } from '../utils/normalizeEmail';
@@ -29,6 +30,8 @@ export type PublicUser = Omit<User, 'passwordHash'>;
 
 /** Registration and login use cases. */
 export class AuthService {
+  private readonly dummyPasswordHash: Promise<string>;
+
   /**
    * @param users - Where users are stored.
    * @param passwordHasher - Hashes passwords before they are stored.
@@ -38,7 +41,13 @@ export class AuthService {
     private readonly users: UserRepository,
     private readonly passwordHasher: PasswordHasher,
     private readonly tokens: TokenService,
-  ) {}
+  ) {
+    // Hashed once, with the configured cost, so a login for an unknown email still runs a
+    // real compare and takes about as long as one with a wrong password.
+    this.dummyPasswordHash = passwordHasher.hash(randomBytes(32).toString('hex'));
+    // Mark as handled now; a failure still surfaces when login awaits it.
+    this.dummyPasswordHash.catch(() => undefined);
+  }
 
   /**
    * Registers a new user, storing only a hash of their password.
@@ -63,12 +72,15 @@ export class AuthService {
    *
    * @param input - Email (normalised before lookup) and plain-text password.
    * @returns An access token for the user's id and role, and the user without the hash.
+   * @throws {UnauthorizedError} INVALID_CREDENTIALS for an unknown email or a wrong password
+   *   (same error for both, and the same amount of hashing work).
    */
   async login(input: LoginInput): Promise<LoginResult> {
     const user = await this.users.findByEmail(normalizeEmail(input.email));
-    if (user === null || !(await this.passwordHasher.compare(input.password, user.passwordHash))) {
-      // The 401 INVALID_CREDENTIALS response and its tests come in the next cycle.
-      throw new Error('Invalid credentials');
+    const hashToCheck = user?.passwordHash ?? (await this.dummyPasswordHash);
+    const passwordMatches = await this.passwordHasher.compare(input.password, hashToCheck);
+    if (user === null || !passwordMatches) {
+      throw invalidCredentialsError();
     }
     const token = this.tokens.sign({ sub: user.id, role: user.role });
     return { token, user: toPublicUser(user) };
