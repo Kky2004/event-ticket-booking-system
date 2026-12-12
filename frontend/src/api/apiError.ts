@@ -1,3 +1,5 @@
+import { isAxiosError } from 'axios';
+
 /** One field-level problem, as the backend lists it in `error.details`. */
 export interface ErrorDetail {
   /** The failing field, e.g. `email`, or `body` for the whole body. */
@@ -52,6 +54,48 @@ export class ApiError extends Error {
  * @param error - What the HTTP call threw.
  * @returns The matching ApiError (an ApiError is returned unchanged).
  */
-export function toApiError(_error: unknown): ApiError {
-  throw new Error('Not implemented');
+export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) {
+    return error;
+  }
+  if (!isAxiosError(error)) {
+    return unknownError(null);
+  }
+  if (error.response === undefined) {
+    return new ApiError({ status: null, code: NETWORK_ERROR, message: NETWORK_ERROR_MESSAGE });
+  }
+  const { status } = error.response;
+  const data: unknown = error.response.data;
+  const body = readErrorBody(data);
+  return body === null ? unknownError(status) : new ApiError({ status, ...body });
+}
+
+function unknownError(status: number | null): ApiError {
+  return new ApiError({ status, code: UNKNOWN_ERROR, message: UNKNOWN_ERROR_MESSAGE });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
+}
+
+/** The backend's `{ error: { code, message, details? } }`, or null for any other body. */
+function readErrorBody(
+  data: unknown,
+): { code: string; message: string; details: ErrorDetail[] } | null {
+  if (!isRecord(data) || !isRecord(data.error)) {
+    return null;
+  }
+  const { code, message, details } = data.error;
+  if (!isNonEmptyString(code) || !isNonEmptyString(message)) {
+    return null;
+  }
+  return { code, message, details: Array.isArray(details) ? details.filter(isErrorDetail) : [] };
+}
+
+function isErrorDetail(value: unknown): value is ErrorDetail {
+  return isRecord(value) && typeof value.path === 'string' && typeof value.message === 'string';
 }
