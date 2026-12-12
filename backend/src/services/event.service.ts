@@ -1,4 +1,5 @@
-import type { Event, Prisma } from '../generated/prisma/client';
+import { eventDateNotInFutureError } from '../errors/domainErrors';
+import { Prisma, type Event } from '../generated/prisma/client';
 import type { Category } from '../generated/prisma/enums';
 import type { Clock } from '../lib/clock';
 import type { EventRepository } from '../repositories/event.repository';
@@ -26,14 +27,16 @@ export class EventService {
   ) {}
 
   /**
-   * Not implemented yet (RED stub).
+   * Creates an event that takes place in the future.
    *
-   * @param _input - The new event's fields.
-   * @returns Never resolves successfully yet.
+   * @param input - The new event's fields; ticketPrice is converted to a Prisma.Decimal.
+   * @returns The stored event.
+   * @throws {ValidationError} VALIDATION_ERROR on `dateTime` if it is not after the current time.
    */
-  create(_input: CreateEventInput): Promise<Event> {
-    return Promise.reject(
-      new Error(`Not implemented (${typeof this.events}, ${typeof this.clock})`),
-    );
+  async create(input: CreateEventInput): Promise<Event> {
+    if (input.dateTime.getTime() <= this.clock.now().getTime()) {
+      throw eventDateNotInFutureError();
+    }
+    return this.events.create({ ...input, ticketPrice: new Prisma.Decimal(input.ticketPrice) });
   }
 }

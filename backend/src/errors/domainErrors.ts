@@ -1,4 +1,15 @@
-import { ConflictError, ForbiddenError, UnauthorizedError } from './httpErrors';
+import { ConflictError, ForbiddenError, UnauthorizedError, ValidationError } from './httpErrors';
+
+/**
+ * The error for an event whose date and time is not after the current time.
+ *
+ * @returns A 400 ValidationError with a detail on `dateTime`.
+ */
+export function eventDateNotInFutureError(): ValidationError {
+  return new ValidationError([
+    { path: 'dateTime', message: 'Event date and time must be in the future' },
+  ]);
+}
 
 /**
  * The error for registering an email that already has an account. Shared by the service
