@@ -11,6 +11,7 @@ import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { Toast } from '../components/ui/Toast';
 import { useEventSearch } from '../hooks/useEventSearch';
+import type { EventSearchState } from '../hooks/useEventSearch';
 import { useNow } from '../hooks/useNow';
 import { splitApiError } from '../lib/fieldErrors';
 import { formatPrice } from '../lib/money';
@@ -115,18 +116,27 @@ export function EventsPage(): ReactElement {
       </div>
       {bookingEvent !== null && (
         <BookTicketsDialog
-          event={bookingEvent}
+          event={latestVersion(bookingEvent, state)}
           onClose={() => {
             setBookingEvent(null);
           }}
           onBooked={(booking) => {
             handleBooked(bookingEvent, booking);
           }}
+          onFailed={refresh}
         />
       )}
       <Toast message={toast} onDismiss={dismissToast} />
     </section>
   );
+}
+
+/** The event as in the latest results (new seat count after a reload), else as it was opened. */
+function latestVersion(event: Event, state: EventSearchState): Event {
+  if (state.status !== 'success') {
+    return event;
+  }
+  return state.events.find((candidate) => candidate.id === event.id) ?? event;
 }
 
 /** The toast after a booking, e.g. "Booked 2 tickets for Rock Night. Total ₹998.00." */
