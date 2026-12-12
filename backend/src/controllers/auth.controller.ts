@@ -15,7 +15,7 @@ export interface AuthController {
 export function createAuthController(authService: AuthService): AuthController {
   return {
     register: async (req, res) => {
-      // Request validation (zod) arrives in the next cycle; until then the body is trusted.
+      // The body has already been checked by validate(registerSchema) in the router.
       const user = await authService.register(req.body as RegisterInput);
       res.status(201).json({ user });
     },

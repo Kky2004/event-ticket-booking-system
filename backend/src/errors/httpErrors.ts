@@ -1,4 +1,5 @@
 import { AppError } from './AppError';
+import type { ErrorDetail } from './AppError';
 
 /** 409 Conflict: the request clashes with existing data, e.g. a duplicate unique field. */
 export class ConflictError extends AppError {
@@ -9,5 +10,16 @@ export class ConflictError extends AppError {
   constructor(code: string, message: string) {
     super(409, code, message);
     this.name = 'ConflictError';
+  }
+}
+
+/** 400 Bad Request: the request body failed validation. */
+export class ValidationError extends AppError {
+  /**
+   * @param details - Which fields failed and why (without the submitted values).
+   */
+  constructor(details: readonly ErrorDetail[]) {
+    super(400, 'VALIDATION_ERROR', 'Invalid request body', details);
+    this.name = 'ValidationError';
   }
 }

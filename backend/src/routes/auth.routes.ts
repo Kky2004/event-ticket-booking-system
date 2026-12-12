@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import type { AuthController } from '../controllers/auth.controller';
+import { validate } from '../middleware/validate';
+import { registerSchema } from '../validators/auth.schemas';
 
 /**
  * Creates the auth router (`POST /register`).
@@ -9,6 +11,6 @@ import type { AuthController } from '../controllers/auth.controller';
  */
 export function createAuthRouter(controller: AuthController): Router {
   const router = Router();
-  router.post('/register', controller.register);
+  router.post('/register', validate(registerSchema), controller.register);
   return router;
 }
