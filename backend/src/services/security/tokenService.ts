@@ -1,3 +1,5 @@
+import jwt from 'jsonwebtoken';
+import type { JwtDuration } from '../../config/env';
 import type { Role } from '../../generated/prisma/enums';
 import type { Clock } from '../../lib/clock';
 
@@ -16,12 +18,36 @@ export interface TokenService {
   sign(claims: TokenClaims): string;
 }
 
-/** Not implemented yet (RED stub). */
+/** TokenService issuing HS256-signed JWTs (jsonwebtoken). */
 export class JwtTokenService implements TokenService {
-  // eslint-disable-next-line @typescript-eslint/no-useless-constructor, @typescript-eslint/no-empty-function -- RED stub, replaced in GREEN
-  constructor(_secret: string, _expiresIn: string, _clock: Clock) {}
+  /**
+   * @param secret - HMAC secret (JWT_SECRET), at least 32 characters.
+   * @param expiresIn - Token lifetime (JWT_EXPIRES_IN), e.g. `1h`.
+   * @param clock - Source of the issuing time (`iat`); `exp` is `iat + expiresIn`.
+   */
+  constructor(
+    private readonly secret: string,
+    private readonly expiresIn: JwtDuration,
+    private readonly clock: Clock,
+  ) {}
 
-  sign(_claims: TokenClaims): string {
-    return '';
+  /**
+   * Signs a token whose payload is exactly `sub`, `role`, `iat` and `exp`.
+   *
+   * @param claims - Subject (user id) and role.
+   * @returns The signed JWT.
+   */
+  sign(claims: TokenClaims): string {
+    const issuedAt = Math.floor(this.clock.now().getTime() / 1000);
+    // Copy the two claims explicitly so nothing else can leak into the payload.
+    const payload: TokenClaims & { iat: number } = {
+      sub: claims.sub,
+      role: claims.role,
+      iat: issuedAt,
+    };
+    return jwt.sign(payload, this.secret, {
+      algorithm: 'HS256',
+      expiresIn: this.expiresIn,
+    });
   }
 }

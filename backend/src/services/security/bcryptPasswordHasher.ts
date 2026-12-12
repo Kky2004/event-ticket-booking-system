@@ -13,8 +13,8 @@ export class BcryptPasswordHasher implements PasswordHasher {
     return bcrypt.hash(plain, this.rounds);
   }
 
-  /** Not implemented yet (RED stub). */
-  compare(_plain: string, _hash: string): Promise<boolean> {
-    return Promise.resolve(false);
+  /** @inheritdoc */
+  compare(plain: string, hash: string): Promise<boolean> {
+    return bcrypt.compare(plain, hash);
   }
 }

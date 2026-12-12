@@ -59,13 +59,19 @@ export class AuthService {
   }
 
   /**
-   * Not implemented yet (RED stub).
+   * Logs a user in with their email and password.
    *
-   * @param _input - Email and plain-text password.
-   * @returns Never resolves successfully yet.
+   * @param input - Email (normalised before lookup) and plain-text password.
+   * @returns An access token for the user's id and role, and the user without the hash.
    */
-  login(_input: LoginInput): Promise<LoginResult> {
-    return Promise.reject(new Error(`Not implemented (${typeof this.tokens})`));
+  async login(input: LoginInput): Promise<LoginResult> {
+    const user = await this.users.findByEmail(normalizeEmail(input.email));
+    if (user === null || !(await this.passwordHasher.compare(input.password, user.passwordHash))) {
+      // The 401 INVALID_CREDENTIALS response and its tests come in the next cycle.
+      throw new Error('Invalid credentials');
+    }
+    const token = this.tokens.sign({ sub: user.id, role: user.role });
+    return { token, user: toPublicUser(user) };
   }
 }
 
