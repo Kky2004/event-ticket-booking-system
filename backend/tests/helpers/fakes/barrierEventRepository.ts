@@ -47,4 +47,8 @@ export class BarrierEventRepository implements EventRepository {
   update(id: string, changes: EventChanges): Promise<Event> {
     return this.inner.update(id, changes);
   }
+
+  delete(id: string): Promise<void> {
+    return this.inner.delete(id);
+  }
 }

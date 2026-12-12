@@ -1,4 +1,4 @@
-import { ConflictError } from '../../src/errors/httpErrors';
+import { ConflictError, NotFoundError } from '../../src/errors/httpErrors';
 import { Prisma } from '../../src/generated/prisma/client';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { Category } from '../../src/generated/prisma/enums';
@@ -143,5 +143,36 @@ describe('PrismaEventRepository.update eventCode conflict mapping', () => {
     await expect(
       repositoryWhoseUpdateFails(error).update(id, { eventCode: 'JAZZ-2027' }),
     ).rejects.toBe(error);
+  });
+});
+
+/** A PrismaEventRepository whose underlying prisma.event.delete rejects with `error`. */
+function repositoryWhoseDeleteFails(error: unknown): PrismaEventRepository {
+  const prisma = { event: { delete: jest.fn().mockRejectedValue(error) } };
+  return new PrismaEventRepository(prisma as unknown as PrismaClient);
+}
+
+describe('PrismaEventRepository.delete error mapping', () => {
+  const id = '00000000-0000-4000-8000-000000000000';
+
+  it('maps P2025 (record not found) to 404 NOT_FOUND "Event not found"', async () => {
+    const attempt = repositoryWhoseDeleteFails(recordNotFoundError()).delete(id);
+
+    await expect(attempt).rejects.toBeInstanceOf(NotFoundError);
+    await expect(attempt).rejects.toMatchObject({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Event not found',
+    });
+  });
+
+  it.each([
+    [
+      'a different Prisma error code',
+      knownRequestError('P2003', { index: 'Booking_eventId_fkey' }),
+    ],
+    ['a non-Prisma error', new Error('connection lost')],
+  ])('rethrows %s unchanged', async (_case, error) => {
+    await expect(repositoryWhoseDeleteFails(error).delete(id)).rejects.toBe(error);
   });
 });

@@ -1,4 +1,4 @@
-import { ConflictError, ValidationError } from '../../src/errors/httpErrors';
+import { ConflictError, NotFoundError, ValidationError } from '../../src/errors/httpErrors';
 import { Prisma } from '../../src/generated/prisma/client';
 import { Category } from '../../src/generated/prisma/enums';
 import type { Clock } from '../../src/lib/clock';
@@ -465,5 +465,48 @@ describe('EventService.update with an eventCode', () => {
     const error = await failedUpdate(service, UNKNOWN_ID, { eventCode: 'JAZZ-2027' });
 
     expect(error).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+  });
+});
+
+describe('EventService.delete', () => {
+  const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
+
+  async function twoStoredEvents() {
+    const context = setup();
+    const price = new Prisma.Decimal('49.99');
+    const rock = await context.events.create({
+      ...input,
+      eventCode: 'ROCK-2027',
+      ticketPrice: price,
+    });
+    const jazz = await context.events.create({
+      ...input,
+      eventCode: 'JAZZ-2027',
+      ticketPrice: price,
+    });
+    return { ...context, rock, jazz };
+  }
+
+  it('removes the event and leaves the others', async () => {
+    const { events, service, rock, jazz } = await twoStoredEvents();
+
+    await service.delete(rock.id).catch(() => undefined);
+
+    expect(events.events.map((event) => event.id)).toEqual([jazz.id]);
+  });
+
+  it('rejects an unknown id with 404 NOT_FOUND and never calls repository delete', async () => {
+    const { events, service } = await twoStoredEvents();
+    const deleteSpy = jest.spyOn(events, 'delete');
+
+    const error = await service.delete(UNKNOWN_ID).then(
+      () => 'delete unexpectedly succeeded',
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(NotFoundError);
+    expect(error).toMatchObject({ statusCode: 404, code: 'NOT_FOUND', message: 'Event not found' });
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(events.events).toHaveLength(2);
   });
 });

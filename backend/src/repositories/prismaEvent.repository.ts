@@ -62,6 +62,11 @@ export class PrismaEventRepository implements EventRepository {
       throw isRecordNotFound(error) ? eventNotFoundError() : toDomainWriteError(error);
     }
   }
+
+  /** Not implemented yet (RED stub). */
+  delete(_id: string): Promise<void> {
+    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
+  }
 }
 
 /**

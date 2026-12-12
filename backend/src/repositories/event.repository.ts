@@ -48,4 +48,10 @@ export interface EventRepository {
    * @throws {NotFoundError} NOT_FOUND if no event has that id.
    */
   update(id: string, changes: EventChanges): Promise<Event>;
+
+  /**
+   * @param id - Id of the event to remove.
+   * @throws {NotFoundError} NOT_FOUND if no event has that id.
+   */
+  delete(id: string): Promise<void>;
 }

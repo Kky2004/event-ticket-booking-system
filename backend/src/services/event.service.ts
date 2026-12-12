@@ -118,6 +118,16 @@ export class EventService {
     return this.events.update(id, changes);
   }
 
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @param _id - Id of the event to remove.
+   * @returns Never resolves successfully yet.
+   */
+  delete(_id: string): Promise<void> {
+    return Promise.reject(new Error('Not implemented'));
+  }
+
   /** Throws the dateTime ValidationError unless `dateTime` is strictly after now. */
   private assertInFuture(dateTime: Date): void {
     if (dateTime.getTime() <= this.clock.now().getTime()) {

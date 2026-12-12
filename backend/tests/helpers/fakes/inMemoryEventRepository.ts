@@ -48,4 +48,14 @@ export class InMemoryEventRepository implements EventRepository {
     this.events[index] = updated;
     return Promise.resolve(updated);
   }
+
+  /** Removes the event; rejects for an unknown id. */
+  delete(id: string): Promise<void> {
+    const index = this.events.findIndex((event) => event.id === id);
+    if (index === -1) {
+      return Promise.reject(new Error(`fake: no event with id ${id}`));
+    }
+    this.events.splice(index, 1);
+    return Promise.resolve();
+  }
 }
