@@ -1,11 +1,13 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useApi } from '../api/apiContext';
 import type { Event } from '../api/types';
 import { AdminEventList } from '../components/admin/AdminEventList';
+import { EventFormDialog } from '../components/admin/EventFormDialog';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
+import { Toast } from '../components/ui/Toast';
 import { useLatestRequest } from '../hooks/useLatestRequest';
 
 const doNothing = (): void => undefined;
@@ -20,7 +22,19 @@ const doNothing = (): void => undefined;
 export function AdminEventsPage(): ReactElement {
   const api = useApi();
   const loadEvents = useCallback(() => api.events.search({}), [api]);
-  const { state, retry } = useLatestRequest<Event[]>(loadEvents);
+  const { state, retry, refresh } = useLatestRequest<Event[]>(loadEvents);
+  const [creating, setCreating] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const dismissToast = useCallback(() => {
+    setToast(null);
+  }, []);
+
+  /** After a successful save: close the form, confirm it, and reload the list in place. */
+  function handleSaved(message: string): void {
+    setCreating(false);
+    setToast(message);
+    refresh();
+  }
 
   return (
     <section aria-labelledby="admin-heading">
@@ -34,7 +48,13 @@ export function AdminEventsPage(): ReactElement {
             or given more seats here.
           </p>
         </div>
-        <Button>New event</Button>
+        <Button
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
+          New event
+        </Button>
       </div>
       <div className="mt-8">
         {state.status === 'loading' && (
@@ -65,6 +85,17 @@ export function AdminEventsPage(): ReactElement {
             />
           ))}
       </div>
+      {creating && (
+        <EventFormDialog
+          onClose={() => {
+            setCreating(false);
+          }}
+          onSaved={(event) => {
+            handleSaved(`Created ${event.name}.`);
+          }}
+        />
+      )}
+      <Toast message={toast} onDismiss={dismissToast} />
     </section>
   );
 }
