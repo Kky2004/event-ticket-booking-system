@@ -13,6 +13,7 @@ import { BookingStatus } from '../generated/prisma/enums';
 import type { Clock } from '../lib/clock';
 import type { BookingRepository, BookingWithEvent } from '../repositories/booking.repository';
 import type { EventRepository } from '../repositories/event.repository';
+import { isWholeNumberFromOneTo } from '../utils/isWholeNumberFromOneTo';
 
 /** Input for booking tickets: who books, which event, and how many tickets. */
 export interface BookTicketsInput {
@@ -56,7 +57,7 @@ export class BookingService {
    */
   async book(input: BookTicketsInput): Promise<Booking> {
     const { userId, eventId, tickets } = input;
-    if (!isValidTicketCount(tickets)) {
+    if (!isWholeNumberFromOneTo(tickets, MAX_TICKETS)) {
       throw invalidTicketsError();
     }
     const event = await this.events.findById(eventId);
@@ -131,14 +132,4 @@ export class BookingService {
     }
     return this.bookings.cancel(bookingId, now);
   }
-}
-
-/** True when `tickets` is a whole number from 1 to MAX_TICKETS (rejects NaN, Infinity, non-numbers). */
-function isValidTicketCount(tickets: unknown): tickets is number {
-  return (
-    typeof tickets === 'number' &&
-    Number.isInteger(tickets) &&
-    tickets >= 1 &&
-    tickets <= MAX_TICKETS
-  );
 }

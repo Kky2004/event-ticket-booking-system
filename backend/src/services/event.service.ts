@@ -15,6 +15,7 @@ import type {
   EventRepository,
   EventSearchFilters,
 } from '../repositories/event.repository';
+import { isWholeNumberFromOneTo } from '../utils/isWholeNumberFromOneTo';
 import { normalizeEventCode } from '../utils/normalizeEventCode';
 
 /** Input for creating an event. The price is a decimal string or Decimal, never a JS float. */
@@ -178,7 +179,7 @@ export class EventService {
    *   read or at write time.
    */
   async addSeats(id: string, seats: unknown): Promise<Event> {
-    if (!isValidSeatCount(seats)) {
+    if (!isWholeNumberFromOneTo(seats, MAX_SEATS)) {
       throw invalidSeatsError();
     }
     const event = await this.events.findById(id);
@@ -190,9 +191,4 @@ export class EventService {
     }
     return this.events.addSeats(id, seats);
   }
-}
-
-/** True when `seats` is a whole number from 1 to MAX_SEATS (rejects NaN, Infinity, non-numbers). */
-function isValidSeatCount(seats: unknown): seats is number {
-  return typeof seats === 'number' && Number.isInteger(seats) && seats >= 1 && seats <= MAX_SEATS;
 }
