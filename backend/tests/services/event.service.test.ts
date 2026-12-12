@@ -198,3 +198,64 @@ describe('EventService.create eventCode normalisation', () => {
     expect(events.events).toHaveLength(0);
   });
 });
+
+describe('EventService.listUpcoming', () => {
+  const SECOND_MS = 1000;
+
+  /** Stores an event directly in the fake (no future-date check), at `dateTime`. */
+  async function store(
+    events: InMemoryEventRepository,
+    eventCode: string,
+    dateTime: Date,
+  ): Promise<void> {
+    await events.create({ ...input, eventCode, dateTime, ticketPrice: new Prisma.Decimal('10') });
+  }
+
+  async function listedCodes(service: EventService): Promise<string[] | undefined> {
+    const listed = await service.listUpcoming().catch(() => undefined);
+    return listed?.map((event) => event.eventCode);
+  }
+
+  it('excludes an event exactly at now and includes one a second later', async () => {
+    const { events, service } = setup();
+    await store(events, 'AT-NOW', new Date(NOW));
+    await store(events, 'NEXT-SECOND', new Date(NOW.getTime() + SECOND_MS));
+    await store(events, 'YESTERDAY', new Date(NOW.getTime() - 24 * 60 * 60 * SECOND_MS));
+
+    expect(await listedCodes(service)).toEqual(['NEXT-SECOND']);
+  });
+
+  it('asks the repository for events after the injected clock time', async () => {
+    const { events, service } = setup();
+    const findSpy = jest.spyOn(events, 'findUpcoming');
+
+    await service.listUpcoming().catch(() => undefined);
+
+    expect(findSpy).toHaveBeenCalledWith(NOW);
+  });
+
+  it('sorts by dateTime ascending even when stored in scrambled order', async () => {
+    const { events, service } = setup();
+    await store(events, 'THIRD', new Date('2027-03-03T10:00:00.000Z'));
+    await store(events, 'FIRST', new Date('2027-03-01T10:00:00.000Z'));
+    await store(events, 'SECOND', new Date('2027-03-02T10:00:00.000Z'));
+
+    expect(await listedCodes(service)).toEqual(['FIRST', 'SECOND', 'THIRD']);
+  });
+
+  it('orders events at the same dateTime by eventCode', async () => {
+    const { events, service } = setup();
+    const sameTime = new Date('2027-03-01T10:00:00.000Z');
+    await store(events, 'B-CODE', sameTime);
+    await store(events, 'C-CODE', sameTime);
+    await store(events, 'A-CODE', sameTime);
+
+    expect(await listedCodes(service)).toEqual(['A-CODE', 'B-CODE', 'C-CODE']);
+  });
+
+  it('returns an empty list when nothing is upcoming', async () => {
+    const { service } = setup();
+
+    expect(await listedCodes(service)).toEqual([]);
+  });
+});

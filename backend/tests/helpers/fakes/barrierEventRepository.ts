@@ -31,4 +31,8 @@ export class BarrierEventRepository implements EventRepository {
   create(data: NewEvent): Promise<Event> {
     return this.inner.create(data);
   }
+
+  findUpcoming(after: Date): Promise<Event[]> {
+    return this.inner.findUpcoming(after);
+  }
 }

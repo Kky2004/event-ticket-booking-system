@@ -60,4 +60,13 @@ export class EventService {
       ticketPrice: new Prisma.Decimal(input.ticketPrice),
     });
   }
+
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @returns Never resolves successfully yet.
+   */
+  listUpcoming(): Promise<Event[]> {
+    return Promise.reject(new Error('Not implemented'));
+  }
 }

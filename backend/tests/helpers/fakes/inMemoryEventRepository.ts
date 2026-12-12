@@ -16,4 +16,16 @@ export class InMemoryEventRepository implements EventRepository {
   findByCode(eventCode: string): Promise<Event | null> {
     return Promise.resolve(this.events.find((event) => event.eventCode === eventCode) ?? null);
   }
+
+  /** Same contract as the Prisma query: dateTime strictly after `after`, by dateTime then code. */
+  findUpcoming(after: Date): Promise<Event[]> {
+    const upcoming = this.events
+      .filter((event) => event.dateTime.getTime() > after.getTime())
+      .sort(
+        (a, b) =>
+          a.dateTime.getTime() - b.dateTime.getTime() ||
+          (a.eventCode < b.eventCode ? -1 : a.eventCode > b.eventCode ? 1 : 0),
+      );
+    return Promise.resolve(upcoming);
+  }
 }

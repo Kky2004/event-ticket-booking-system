@@ -25,4 +25,10 @@ export interface EventRepository {
    * @returns The event with that code, or null if none exists.
    */
   findByCode(eventCode: string): Promise<Event | null>;
+
+  /**
+   * @param after - Only events whose dateTime is strictly after this instant are returned.
+   * @returns Those events ordered by dateTime ascending, then eventCode ascending.
+   */
+  findUpcoming(after: Date): Promise<Event[]>;
 }
