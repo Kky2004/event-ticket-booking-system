@@ -1,15 +1,11 @@
 import type { ReactElement } from 'react';
 
 /**
- * Root component. For now a placeholder shell; the route table replaces it in later cycles.
+ * The route table. It needs a router, ApiProvider and AuthProvider around it (main.tsx in the
+ * browser, renderWithProviders in tests).
  *
- * @returns The application UI.
+ * @returns The routes.
  */
 export function App(): ReactElement {
-  return (
-    <main className="page py-16">
-      <h1 className="text-3xl font-bold">Event Tickets</h1>
-      <p className="mt-2 text-ink-600">Find upcoming events and book your seats.</p>
-    </main>
-  );
+  throw new Error('Not implemented');
 }
