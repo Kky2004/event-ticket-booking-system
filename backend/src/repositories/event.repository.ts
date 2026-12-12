@@ -82,4 +82,15 @@ export interface EventRepository {
    * @throws {NotFoundError} NOT_FOUND if no event has that id.
    */
   delete(id: string): Promise<void>;
+
+  /**
+   * Atomically adds seats to the event's seatsAvailable (a single increment, never
+   * read-then-write), so concurrent additions are never lost.
+   *
+   * @param id - Id of the event.
+   * @param seats - How many seats to add.
+   * @returns The updated event.
+   * @throws {NotFoundError} NOT_FOUND if no event has that id.
+   */
+  addSeats(id: string, seats: number): Promise<Event>;
 }

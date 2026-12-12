@@ -156,4 +156,15 @@ export class EventService {
       throw eventDateNotInFutureError();
     }
   }
+
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @param _id - Id of the event.
+   * @param _seats - How many seats to add.
+   * @returns Never resolves successfully yet.
+   */
+  addSeats(_id: string, _seats: number): Promise<Event> {
+    return Promise.reject(new Error('Not implemented'));
+  }
 }

@@ -102,6 +102,17 @@ export class PrismaEventRepository implements EventRepository {
         : error;
     }
   }
+
+  /**
+   * Not implemented yet (RED stub; the Prisma version comes with cycle 47).
+   *
+   * @param _id - Id of the event.
+   * @param _seats - How many seats to add.
+   * @returns Never resolves successfully yet.
+   */
+  addSeats(_id: string, _seats: number): Promise<Event> {
+    return Promise.reject(new Error('Not implemented'));
+  }
 }
 
 /**

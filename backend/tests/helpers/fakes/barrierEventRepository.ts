@@ -75,4 +75,8 @@ export class BarrierEventRepository implements EventRepository {
       }
     });
   }
+
+  addSeats(id: string, seats: number): Promise<Event> {
+    return this.inner.addSeats(id, seats);
+  }
 }

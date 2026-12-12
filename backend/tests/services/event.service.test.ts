@@ -8,6 +8,8 @@ import {
   type UpdateEventInput,
 } from '../../src/services/event.service';
 import type { EventSearchFilters } from '../../src/repositories/event.repository';
+import { BookingService } from '../../src/services/booking.service';
+import { InMemoryBookingRepository } from '../helpers/fakes/inMemoryBookingRepository';
 import { InMemoryEventRepository } from '../helpers/fakes/inMemoryEventRepository';
 
 const NOW = new Date('2026-12-12T10:00:00.000Z');
@@ -994,5 +996,145 @@ describe('EventService.search by price range', () => {
     await service.search(filters).catch(() => undefined);
 
     expect(searchSpy).toHaveBeenCalledWith(filters, NOW);
+  });
+});
+
+describe('EventService.addSeats', () => {
+  async function failedAddSeats(
+    service: EventService,
+    id: string,
+    seats: number,
+  ): Promise<unknown> {
+    return service.addSeats(id, seats).then(
+      () => 'addSeats unexpectedly succeeded',
+      (error: unknown) => error,
+    );
+  }
+
+  it('adds the seats: 10 + 50 = 60', async () => {
+    const { events, service } = setup();
+    const event = await events.create({
+      ...input,
+      ticketPrice: new Prisma.Decimal('49.99'),
+      seatsAvailable: 10,
+    });
+
+    await service.addSeats(event.id, 50).catch(() => undefined);
+
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(60);
+  });
+
+  it('returns the stored event, with every other field unchanged', async () => {
+    const { events, service } = setup();
+    const event = await events.create({
+      ...input,
+      ticketPrice: new Prisma.Decimal('49.99'),
+      seatsAvailable: 10,
+    });
+
+    const updated = await service.addSeats(event.id, 50).catch(() => undefined);
+
+    expect(updated).toEqual(await events.findById(event.id));
+    expect(updated).toEqual({
+      ...event,
+      seatsAvailable: 60,
+      updatedAt: expect.any(Date) as unknown,
+    });
+  });
+
+  it('reopens a sold-out event: 0 -> 50', async () => {
+    const { events, service } = setup();
+    const event = await events.create({
+      ...input,
+      ticketPrice: new Prisma.Decimal('49.99'),
+      seatsAvailable: 0,
+    });
+
+    const updated = await service.addSeats(event.id, 50).catch(() => undefined);
+
+    expect(updated?.seatsAvailable).toBe(50);
+  });
+
+  it('allows adding seats to an event that has already started', async () => {
+    const { events, service } = setup();
+    const started = await events.create({
+      ...input,
+      ticketPrice: new Prisma.Decimal('49.99'),
+      dateTime: new Date('2026-12-01T19:30:00.000Z'),
+      seatsAvailable: 5,
+    });
+
+    const updated = await service.addSeats(started.id, 10).catch(() => undefined);
+
+    expect(updated?.seatsAvailable).toBe(15);
+  });
+
+  it('leaves other events and existing bookings untouched', async () => {
+    const { events, service } = setup();
+    const bookings = new InMemoryBookingRepository(events);
+    const bookingService = new BookingService(bookings, events, { now: () => NOW });
+    const rock = await events.create({
+      ...input,
+      ticketPrice: new Prisma.Decimal('49.99'),
+      seatsAvailable: 10,
+    });
+    const jazz = await events.create({
+      ...input,
+      eventCode: 'JAZZ-2027',
+      ticketPrice: new Prisma.Decimal('29.99'),
+      seatsAvailable: 20,
+    });
+    const booking = await bookingService.book({ userId: 'user-1', eventId: rock.id, tickets: 3 });
+    const jazzBefore = await events.findById(jazz.id);
+
+    await service.addSeats(rock.id, 50).catch(() => undefined);
+
+    expect(await events.findById(jazz.id)).toEqual(jazzBefore);
+    expect(bookings.bookings).toEqual([booking]);
+  });
+
+  describe('unknown event id', () => {
+    it('rejects with NotFoundError 404 "Event not found"', async () => {
+      const { service } = setup();
+
+      const error = await failedAddSeats(service, 'no-such-event', 50);
+
+      expect(error).toBeInstanceOf(NotFoundError);
+      expect(error).toMatchObject({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Event not found',
+      });
+    });
+
+    it('never calls repository addSeats', async () => {
+      const { events, service } = setup();
+      const addSeats = jest.spyOn(events, 'addSeats');
+
+      await failedAddSeats(service, 'no-such-event', 50);
+
+      expect(addSeats).not.toHaveBeenCalled();
+    });
+  });
+
+  it('rejects with the same 404 when the event is deleted between the read and the write', async () => {
+    const { events, service } = setup();
+    const event = await events.create({
+      ...input,
+      ticketPrice: new Prisma.Decimal('49.99'),
+      seatsAvailable: 10,
+    });
+    const readEvent = events.findById.bind(events);
+    jest.spyOn(events, 'findById').mockImplementationOnce(async (id) => {
+      const snapshot = await readEvent(id);
+      await events.delete(event.id);
+      return snapshot;
+    });
+
+    const error = await failedAddSeats(service, event.id, 50);
+
+    expect(error).toBeInstanceOf(NotFoundError);
+    expect(error).toMatchObject({ statusCode: 404, code: 'NOT_FOUND', message: 'Event not found' });
+    expect(events.events).toHaveLength(0);
   });
 });

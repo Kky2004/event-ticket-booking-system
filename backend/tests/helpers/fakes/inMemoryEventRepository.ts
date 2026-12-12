@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { eventNotFoundError } from '../../../src/errors/domainErrors';
 import type { Event } from '../../../src/generated/prisma/client';
 import type {
   EventChanges,
@@ -83,6 +84,25 @@ export class InMemoryEventRepository implements EventRepository {
     }
     this.events.splice(index, 1);
     return Promise.resolve();
+  }
+
+  /**
+   * Same contract as the Prisma version: one synchronous increment (atomic), bumping
+   * updatedAt; rejects with eventNotFoundError() for an unknown (e.g. just deleted) event.
+   */
+  addSeats(id: string, seats: number): Promise<Event> {
+    const index = this.events.findIndex((event) => event.id === id);
+    const current = this.events[index];
+    if (current === undefined) {
+      return Promise.reject(eventNotFoundError());
+    }
+    const updated: Event = {
+      ...current,
+      seatsAvailable: current.seatsAvailable + seats,
+      updatedAt: new Date(),
+    };
+    this.events[index] = updated;
+    return Promise.resolve(updated);
   }
 }
 
