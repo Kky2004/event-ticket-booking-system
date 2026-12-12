@@ -32,7 +32,7 @@ export function TextField({
 
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-sm font-medium text-ink-800">
+      <label htmlFor={id} className="block text-sm font-semibold text-ink-800">
         {label}
       </label>
       <input
@@ -40,14 +40,14 @@ export function TextField({
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy === '' ? undefined : describedBy}
         className={cx(
-          'focus-ring mt-1.5 block h-10 w-full rounded-xl border bg-white px-3 text-sm text-ink-900 shadow-sm',
-          'placeholder:text-ink-400 disabled:bg-ink-100',
-          error ? 'border-danger-500' : 'border-ink-300',
+          'focus-ring mt-1.5 block h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-ink-900 shadow-sm',
+          'placeholder:text-ink-400 disabled:bg-ink-100 motion-safe:transition-colors',
+          error ? 'border-danger-700 bg-danger-50/40' : 'border-ink-300 hover:border-ink-400',
         )}
         {...inputProps}
       />
       {error && (
-        <p id={errorId} className="mt-1.5 text-sm text-danger-700">
+        <p id={errorId} className="mt-1.5 text-sm font-medium text-danger-700">
           {error}
         </p>
       )}

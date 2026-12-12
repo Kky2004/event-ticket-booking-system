@@ -33,7 +33,7 @@ export function SelectField({
   const errorId = `${id}-error`;
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-sm font-medium text-ink-800">
+      <label htmlFor={id} className="block text-sm font-semibold text-ink-800">
         {label}
       </label>
       <select
@@ -41,8 +41,9 @@ export function SelectField({
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         className={cx(
-          'focus-ring mt-1.5 block h-10 w-full rounded-xl border bg-white px-3 text-sm text-ink-900 shadow-sm',
-          error ? 'border-danger-500' : 'border-ink-300',
+          'focus-ring mt-1.5 block h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-ink-900 shadow-sm',
+          'motion-safe:transition-colors',
+          error ? 'border-danger-700 bg-danger-50/40' : 'border-ink-300 hover:border-ink-400',
         )}
         {...selectProps}
       >
@@ -53,7 +54,7 @@ export function SelectField({
         ))}
       </select>
       {error && (
-        <p id={errorId} className="mt-1.5 text-sm text-danger-700">
+        <p id={errorId} className="mt-1.5 text-sm font-medium text-danger-700">
           {error}
         </p>
       )}
