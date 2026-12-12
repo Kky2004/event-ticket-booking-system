@@ -5,7 +5,7 @@ import { toApiError } from '../../api/apiError';
 import type { ApiError } from '../../api/apiError';
 import { CATEGORIES } from '../../api/types';
 import type { Event } from '../../api/types';
-import { splitAdminError } from '../../lib/adminErrors';
+import { EVENT_MISSING_MESSAGE, splitAdminError } from '../../lib/adminErrors';
 import {
   EMPTY_EVENT_FORM,
   EVENT_FORM_FIELDS,
@@ -38,8 +38,6 @@ const CATEGORY_OPTIONS: readonly SelectOption[] = [
   { value: '', label: 'Choose a category' },
   ...CATEGORIES.map((category) => ({ value: category, label: CATEGORY_STYLES[category].label })),
 ];
-
-const MISSING_MESSAGE = 'This event no longer exists. The list has been refreshed.';
 
 /**
  * The event form in a Modal, for creating (all fields, seats included) or editing (filled from
@@ -79,7 +77,7 @@ export function EventFormDialog({
   function showFailure(failure: ApiError): void {
     if (event !== undefined && failure.status === 404) {
       setErrors({});
-      setFormError(MISSING_MESSAGE);
+      setFormError(EVENT_MISSING_MESSAGE);
       onMissing();
       return;
     }

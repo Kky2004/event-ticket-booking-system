@@ -9,6 +9,9 @@ import type { SplitApiError } from './fieldErrors';
  */
 export const ADMIN_ONLY_MESSAGE = 'You need an admin account to do this.';
 
+/** Shown when the event acted on no longer exists (404); the list is reloaded meanwhile. */
+export const EVENT_MISSING_MESSAGE = 'This event no longer exists. The list has been refreshed.';
+
 /**
  * Places an error from an admin action on a form, like splitApiError, but a 403 always becomes
  * {@link ADMIN_ONLY_MESSAGE} in the alert.

@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { useApi } from '../api/apiContext';
 import type { Event } from '../api/types';
 import { AdminEventList } from '../components/admin/AdminEventList';
+import { DeleteEventDialog } from '../components/admin/DeleteEventDialog';
 import { EventFormDialog } from '../components/admin/EventFormDialog';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
@@ -25,6 +26,9 @@ export function AdminEventsPage(): ReactElement {
   const { state, retry, refresh } = useLatestRequest<Event[]>(loadEvents);
   /** The open form: 'new' for create, an event for edit, null when closed. */
   const [form, setForm] = useState<Event | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<Event | null>(null);
+  /** Events deleted here, hidden at once while the list reloads. */
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
   const dismissToast = useCallback(() => {
     setToast(null);
@@ -36,6 +40,17 @@ export function AdminEventsPage(): ReactElement {
     setToast(message);
     refresh();
   }
+
+  /** After a delete: drop the row at once, confirm it, and reload the list in place. */
+  function handleDeleted(event: Event): void {
+    setDeleting(null);
+    setDeletedIds((current) => new Set(current).add(event.id));
+    setToast(`Deleted ${event.name}.`);
+    refresh();
+  }
+
+  const events =
+    state.status === 'success' ? state.data.filter((event) => !deletedIds.has(event.id)) : [];
 
   return (
     <section aria-labelledby="admin-heading">
@@ -72,17 +87,17 @@ export function AdminEventsPage(): ReactElement {
           </Alert>
         )}
         {state.status === 'success' &&
-          (state.data.length === 0 ? (
+          (events.length === 0 ? (
             <div className="card py-12 text-center">
               <p className="font-display text-lg font-bold text-ink-900">No upcoming events</p>
               <p className="mt-1 text-sm text-ink-600">Create one with New event.</p>
             </div>
           ) : (
             <AdminEventList
-              events={state.data}
+              events={events}
               onEdit={setForm}
               onAddSeats={doNothing}
-              onDelete={doNothing}
+              onDelete={setDeleting}
             />
           ))}
       </div>
@@ -94,6 +109,18 @@ export function AdminEventsPage(): ReactElement {
           }}
           onSaved={(event) => {
             handleSaved(form === 'new' ? `Created ${event.name}.` : `Saved ${event.name}.`);
+          }}
+          onMissing={refresh}
+        />
+      )}
+      {deleting !== null && (
+        <DeleteEventDialog
+          event={deleting}
+          onClose={() => {
+            setDeleting(null);
+          }}
+          onDeleted={() => {
+            handleDeleted(deleting);
           }}
           onMissing={refresh}
         />
