@@ -1,11 +1,12 @@
 import type { RequestHandler } from 'express';
 import type { Event } from '../generated/prisma/client';
-import type { CreateEventInput, EventService } from '../services/event.service';
+import type { CreateEventInput, EventService, UpdateEventInput } from '../services/event.service';
 
 /** HTTP handlers for events. */
 export interface EventController {
   create: RequestHandler;
   listUpcoming: RequestHandler;
+  update: RequestHandler<{ id: string }>;
 }
 
 /** An event as exposed by the API: ticketPrice is a JSON number instead of a Decimal string. */
@@ -37,6 +38,10 @@ export function createEventController(eventService: EventService): EventControll
     listUpcoming: async (_req, res) => {
       const events = await eventService.listUpcoming();
       res.status(200).json({ events: events.map(toEventResponse) });
+    },
+    update: async (req, res) => {
+      const event = await eventService.update(req.params.id, req.body as UpdateEventInput);
+      res.status(200).json({ event: toEventResponse(event) });
     },
   };
 }

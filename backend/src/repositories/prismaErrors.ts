@@ -48,3 +48,14 @@ export function isUniqueViolationOn(error: unknown, model: string, field: string
   // Prisma's default name for a @unique index is <Model>_<field>_key.
   return constraint.index === `${model}_${field}_key`;
 }
+
+/**
+ * Tells whether an error is Prisma's "record required but not found" (P2025), e.g. from an
+ * update or delete whose row no longer exists.
+ *
+ * @param error - The caught error.
+ * @returns True only for a PrismaClientKnownRequestError with code P2025.
+ */
+export function isRecordNotFound(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
+}

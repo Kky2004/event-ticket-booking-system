@@ -23,6 +23,25 @@ export function validate(schema: ZodType): RequestHandler {
   };
 }
 
+/**
+ * Creates middleware that checks `req.params` against a zod schema, forwarding a 400
+ * VALIDATION_ERROR (same details format as validate) when it does not match. The params are
+ * left as they are; mount it before body validation so a bad id is reported first.
+ *
+ * @param schema - The zod schema the route params must satisfy.
+ * @returns An Express middleware.
+ */
+export function validateParams(schema: ZodType): RequestHandler {
+  return (req, _res, next) => {
+    const result = schema.safeParse(req.params);
+    if (!result.success) {
+      next(new ValidationError(toErrorDetails(result.error)));
+      return;
+    }
+    next();
+  };
+}
+
 /** Keeps only path and message from each issue, so submitted values are never echoed. */
 function toErrorDetails(error: ZodError): ErrorDetail[] {
   return error.issues.map((issue) => ({

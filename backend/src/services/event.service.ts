@@ -2,11 +2,12 @@ import {
   emptyEventCodeError,
   eventCodeTakenError,
   eventDateNotInFutureError,
+  eventNotFoundError,
 } from '../errors/domainErrors';
 import { Prisma, type Event } from '../generated/prisma/client';
 import type { Category } from '../generated/prisma/enums';
 import type { Clock } from '../lib/clock';
-import type { EventRepository } from '../repositories/event.repository';
+import type { EventChanges, EventRepository } from '../repositories/event.repository';
 import { normalizeEventCode } from '../utils/normalizeEventCode';
 
 /** Input for creating an event. The price is a decimal string or Decimal, never a JS float. */
@@ -51,9 +52,7 @@ export class EventService {
     if (eventCode === '') {
       throw emptyEventCodeError();
     }
-    if (input.dateTime.getTime() <= this.clock.now().getTime()) {
-      throw eventDateNotInFutureError();
-    }
+    this.assertInFuture(input.dateTime);
     if (await this.events.findByCode(eventCode)) {
       throw eventCodeTakenError();
     }
@@ -75,13 +74,44 @@ export class EventService {
   }
 
   /**
-   * Not implemented yet (RED stub).
+   * Partially updates an event. Only the provided fields change; seatsAvailable is not
+   * updatable here. The existence check runs first, so an unknown id is a 404 even if the
+   * input is also invalid. Other fields of an event that has already started may be edited.
    *
-   * @param _id - Id of the event to change.
-   * @param _input - The fields to change.
-   * @returns Never resolves successfully yet.
+   * @param id - Id of the event to change.
+   * @param input - The fields to change; a new eventCode is normalised, a new ticketPrice
+   *   becomes a Prisma.Decimal.
+   * @returns The updated event.
+   * @throws {NotFoundError} NOT_FOUND if no event has that id.
+   * @throws {ValidationError} VALIDATION_ERROR on `eventCode` if it is empty after trimming,
+   *   or on `dateTime` if it is not after the current time.
    */
-  update(_id: string, _input: UpdateEventInput): Promise<Event> {
-    return Promise.reject(new Error('Not implemented'));
+  async update(id: string, input: UpdateEventInput): Promise<Event> {
+    if ((await this.events.findById(id)) === null) {
+      throw eventNotFoundError();
+    }
+    const { eventCode, dateTime, ticketPrice, ...otherFields } = input;
+    const changes: EventChanges = { ...otherFields };
+    if (eventCode !== undefined) {
+      changes.eventCode = normalizeEventCode(eventCode);
+      if (changes.eventCode === '') {
+        throw emptyEventCodeError();
+      }
+    }
+    if (dateTime !== undefined) {
+      this.assertInFuture(dateTime);
+      changes.dateTime = dateTime;
+    }
+    if (ticketPrice !== undefined) {
+      changes.ticketPrice = new Prisma.Decimal(ticketPrice);
+    }
+    return this.events.update(id, changes);
+  }
+
+  /** Throws the dateTime ValidationError unless `dateTime` is strictly after now. */
+  private assertInFuture(dateTime: Date): void {
+    if (dateTime.getTime() <= this.clock.now().getTime()) {
+      throw eventDateNotInFutureError();
+    }
   }
 }

@@ -1,4 +1,20 @@
-import { ConflictError, ForbiddenError, UnauthorizedError, ValidationError } from './httpErrors';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from './httpErrors';
+
+/**
+ * The error for an event id that matches no event. Shared by the service check and the
+ * repository's P2025 mapping so both respond identically.
+ *
+ * @returns A 404 NotFoundError with code NOT_FOUND.
+ */
+export function eventNotFoundError(): NotFoundError {
+  return new NotFoundError('NOT_FOUND', 'Event not found');
+}
 
 /**
  * The error for an event whose date and time is not after the current time.

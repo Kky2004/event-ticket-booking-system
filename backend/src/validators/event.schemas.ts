@@ -78,3 +78,21 @@ export const eventFields = {
  * rules (future date, unique code) live in EventService.
  */
 export const createEventSchema = z.object(eventFields, bodyMustBeObject);
+
+/**
+ * Body of PUT /api/events/:id: every create field optional, seatsAvailable omitted (so it is
+ * stripped like any unknown field; it changes only through add-seats and bookings). A body
+ * with no updatable field left after stripping is rejected.
+ */
+export const updateEventSchema = z
+  .object(eventFields, bodyMustBeObject)
+  .omit({ seatsAvailable: true })
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, {
+    error: 'At least one field is required',
+  });
+
+/** Route params of /api/events/:id. */
+export const eventIdParamsSchema = z.object({
+  id: z.uuid({ error: 'Event id must be a valid UUID' }),
+});

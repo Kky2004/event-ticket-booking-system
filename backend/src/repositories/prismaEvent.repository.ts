@@ -1,7 +1,7 @@
-import { eventCodeTakenError } from '../errors/domainErrors';
+import { eventCodeTakenError, eventNotFoundError } from '../errors/domainErrors';
 import type { Event, PrismaClient } from '../generated/prisma/client';
 import type { EventChanges, EventRepository, NewEvent } from './event.repository';
-import { isUniqueViolationOn } from './prismaErrors';
+import { isRecordNotFound, isUniqueViolationOn } from './prismaErrors';
 
 /** EventRepository backed by PostgreSQL through Prisma. */
 export class PrismaEventRepository implements EventRepository {
@@ -39,14 +39,26 @@ export class PrismaEventRepository implements EventRepository {
     });
   }
 
-  /** Not implemented yet (RED stub). */
-  findById(_id: string): Promise<Event | null> {
-    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
+  /** @inheritdoc */
+  findById(id: string): Promise<Event | null> {
+    return this.prisma.event.findUnique({ where: { id } });
   }
 
-  /** Not implemented yet (RED stub). */
-  update(_id: string, _changes: EventChanges): Promise<Event> {
-    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
+  /**
+   * Applies a partial update.
+   *
+   * @param id - Id of the event to change.
+   * @param changes - Only the fields to change.
+   * @returns The updated event.
+   * @throws {NotFoundError} NOT_FOUND if the row does not exist (Prisma P2025), e.g. when it
+   *   was deleted after the service's existence check.
+   */
+  async update(id: string, changes: EventChanges): Promise<Event> {
+    try {
+      return await this.prisma.event.update({ where: { id }, data: changes });
+    } catch (error) {
+      throw isRecordNotFound(error) ? eventNotFoundError() : error;
+    }
   }
 }
 

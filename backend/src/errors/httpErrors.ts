@@ -47,3 +47,15 @@ export class ForbiddenError extends AppError {
     this.name = 'ForbiddenError';
   }
 }
+
+/** 404 Not Found: the requested resource does not exist. */
+export class NotFoundError extends AppError {
+  /**
+   * @param code - Stable error code, e.g. `NOT_FOUND`.
+   * @param message - Human-readable explanation for the client.
+   */
+  constructor(code: string, message: string) {
+    super(404, code, message);
+    this.name = 'NotFoundError';
+  }
+}
