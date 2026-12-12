@@ -7,6 +7,7 @@ import {
   type CreateEventInput,
   type UpdateEventInput,
 } from '../../src/services/event.service';
+import type { EventSearchFilters } from '../../src/repositories/event.repository';
 import { InMemoryEventRepository } from '../helpers/fakes/inMemoryEventRepository';
 
 const NOW = new Date('2026-12-12T10:00:00.000Z');
@@ -572,5 +573,85 @@ describe('EventService.search with no filters', () => {
     const { service } = setup();
 
     expect(await searchedCodes(service)).toEqual([]);
+  });
+});
+
+describe('EventService.search by name and venue', () => {
+  /** Stores an upcoming event directly in the fake with the given code, name and venue. */
+  async function store(
+    events: InMemoryEventRepository,
+    eventCode: string,
+    name: string,
+    venue: string,
+    dateTime = new Date('2027-03-01T10:00:00.000Z'),
+  ): Promise<void> {
+    await events.create({
+      ...input,
+      eventCode,
+      name,
+      venue,
+      dateTime,
+      ticketPrice: new Prisma.Decimal('10'),
+    });
+  }
+
+  async function storeSample(events: InMemoryEventRepository): Promise<void> {
+    await store(events, 'ROCK-ARENA', 'Rock Night', 'City Arena');
+    await store(events, 'ROCK-HALL', 'Classic Rock Legends', 'Blue Hall');
+    await store(events, 'JAZZ-ARENA', 'Jazz Evening', 'Arena North');
+  }
+
+  async function searchedCodes(
+    service: EventService,
+    filters: EventSearchFilters,
+  ): Promise<string[] | undefined> {
+    const found = await service.search(filters).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  it('matches part of the name, ignoring case', async () => {
+    const { events, service } = setup();
+    await storeSample(events);
+
+    expect(await searchedCodes(service, { name: 'rOcK' })).toEqual(['ROCK-ARENA', 'ROCK-HALL']);
+  });
+
+  it('matches part of the venue, ignoring case', async () => {
+    const { events, service } = setup();
+    await storeSample(events);
+
+    expect(await searchedCodes(service, { venue: 'ARENA' })).toEqual(['JAZZ-ARENA', 'ROCK-ARENA']);
+  });
+
+  it('requires both to match when name and venue are given', async () => {
+    const { events, service } = setup();
+    await storeSample(events);
+
+    expect(await searchedCodes(service, { name: 'rock', venue: 'arena' })).toEqual(['ROCK-ARENA']);
+  });
+
+  it('returns an empty list when nothing matches', async () => {
+    const { events, service } = setup();
+    await storeSample(events);
+
+    expect(await searchedCodes(service, { name: 'opera' })).toEqual([]);
+  });
+
+  it('still excludes events that are not upcoming and keeps the sort order', async () => {
+    const { events, service } = setup();
+    await store(events, 'ROCK-LATE', 'Rock Late', 'Hall', new Date('2027-05-01T10:00:00.000Z'));
+    await store(events, 'ROCK-PAST', 'Rock Past', 'Hall', new Date(NOW.getTime() - 1000));
+    await store(events, 'ROCK-SOON', 'Rock Soon', 'Hall', new Date('2027-04-01T10:00:00.000Z'));
+
+    expect(await searchedCodes(service, { name: 'rock' })).toEqual(['ROCK-SOON', 'ROCK-LATE']);
+  });
+
+  it('passes the filters and the injected clock time to the repository', async () => {
+    const { events, service } = setup();
+    const searchSpy = jest.spyOn(events, 'search');
+
+    await service.search({ name: 'rock', venue: 'arena' }).catch(() => undefined);
+
+    expect(searchSpy).toHaveBeenCalledWith({ name: 'rock', venue: 'arena' }, NOW);
   });
 });

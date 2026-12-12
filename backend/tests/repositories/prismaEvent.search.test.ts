@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../../src/generated/prisma/client';
+import type { EventSearchFilters } from '../../src/repositories/event.repository';
 import { PrismaEventRepository } from '../../src/repositories/prismaEvent.repository';
 import { createTestPrismaClient, resetDb } from '../helpers/db';
 import { makeEvent } from '../helpers/factories';
@@ -56,5 +57,105 @@ describe('PrismaEventRepository.search with no filters (test database)', () => {
     await makeEvent(prisma, { dateTime: new Date(AFTER.getTime() - SECOND_MS) });
 
     expect(await searchedCodes()).toEqual([]);
+  });
+});
+
+describe('PrismaEventRepository.search by name and venue (test database)', () => {
+  let prisma: PrismaClient;
+  let repository: PrismaEventRepository;
+  let offsetSeconds = 0;
+
+  beforeAll(() => {
+    prisma = createTestPrismaClient();
+    repository = new PrismaEventRepository(prisma);
+  });
+
+  beforeEach(async () => {
+    await resetDb(prisma);
+    offsetSeconds = 0;
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  /** Inserts an event after AFTER; each call is one second later than the previous one. */
+  async function store(eventCode: string, name: string, venue = 'Main Hall'): Promise<void> {
+    offsetSeconds += 1;
+    await makeEvent(prisma, {
+      eventCode,
+      name,
+      venue,
+      dateTime: new Date(AFTER.getTime() + offsetSeconds * SECOND_MS),
+    });
+  }
+
+  async function storeSample(): Promise<void> {
+    await store('ROCK-ARENA', 'Rock Night', 'City Arena');
+    await store('ROCK-HALL', 'Classic Rock Legends', 'Blue Hall');
+    await store('JAZZ-ARENA', 'Jazz Evening', 'Arena North');
+  }
+
+  async function searchedCodes(filters: EventSearchFilters): Promise<string[] | undefined> {
+    const found = await repository.search(filters, AFTER).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  it('matches part of the name, ignoring case', async () => {
+    await storeSample();
+
+    expect(await searchedCodes({ name: 'rOcK' })).toEqual(['ROCK-ARENA', 'ROCK-HALL']);
+  });
+
+  it('matches part of the venue, ignoring case', async () => {
+    await storeSample();
+
+    expect(await searchedCodes({ venue: 'ARENA' })).toEqual(['ROCK-ARENA', 'JAZZ-ARENA']);
+  });
+
+  it('requires both to match when name and venue are given', async () => {
+    await storeSample();
+
+    expect(await searchedCodes({ name: 'rock', venue: 'arena' })).toEqual(['ROCK-ARENA']);
+  });
+
+  it('returns an empty list when nothing matches', async () => {
+    await storeSample();
+
+    expect(await searchedCodes({ name: 'opera' })).toEqual([]);
+  });
+
+  it('still excludes events that are not after `after`', async () => {
+    await makeEvent(prisma, {
+      eventCode: 'ROCK-AT',
+      name: 'Rock At',
+      dateTime: new Date(AFTER),
+    });
+    await store('ROCK-LATER', 'Rock Later');
+
+    expect(await searchedCodes({ name: 'rock' })).toEqual(['ROCK-LATER']);
+  });
+
+  describe('treats LIKE special characters literally', () => {
+    beforeEach(async () => {
+      await store('PERCENT', '100% Rock', 'Hall 50% Off');
+      await store('ZEROS', '1000 Rock', 'Hall 500 Off');
+      await store('UNDERSCORE', 'A_B Live');
+      await store('LETTER-X', 'AXB Live');
+      await store('BACKSLASH', 'Back\\slash Party');
+      await store('NO-BACKSLASH', 'Backslash Party');
+    });
+
+    it.each([
+      ['% in the name', { name: '0%' }, ['PERCENT']],
+      ['% alone', { name: '%' }, ['PERCENT']],
+      ['_ in the name', { name: 'a_b' }, ['UNDERSCORE']],
+      ['_ alone', { name: '_' }, ['UNDERSCORE']],
+      ['\\ alone', { name: '\\' }, ['BACKSLASH']],
+      ['\\ before a letter', { name: 'k\\s' }, ['BACKSLASH']],
+      ['% in the venue', { venue: '0%' }, ['PERCENT']],
+    ])('matches %s literally', async (_case, filters: EventSearchFilters, expected) => {
+      expect(await searchedCodes(filters)).toEqual(expected);
+    });
   });
 });

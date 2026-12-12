@@ -28,11 +28,16 @@ export class InMemoryEventRepository implements EventRepository {
   }
 
   /**
-   * Same contract as the Prisma search. No filters exist yet, so it returns every upcoming
-   * event; each later cycle narrows the list by its filter here too.
+   * Same contract as the Prisma search: upcoming events, sorted, narrowed by every given
+   * filter. name and venue are case-insensitive substring matches with no wildcards.
    */
-  search(_filters: EventSearchFilters, after: Date): Promise<Event[]> {
-    return Promise.resolve(this.upcomingSorted(after));
+  search(filters: EventSearchFilters, after: Date): Promise<Event[]> {
+    const matches = this.upcomingSorted(after).filter(
+      (event) =>
+        containsIgnoringCase(event.name, filters.name) &&
+        containsIgnoringCase(event.venue, filters.venue),
+    );
+    return Promise.resolve(matches);
   }
 
   findById(id: string): Promise<Event | null> {
@@ -71,4 +76,9 @@ export class InMemoryEventRepository implements EventRepository {
     this.events.splice(index, 1);
     return Promise.resolve();
   }
+}
+
+/** True when `needle` is absent, or `haystack` contains it ignoring case (no wildcards). */
+function containsIgnoringCase(haystack: string, needle: string | undefined): boolean {
+  return needle === undefined || haystack.toLowerCase().includes(needle.toLowerCase());
 }

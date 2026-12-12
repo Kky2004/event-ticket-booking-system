@@ -16,10 +16,15 @@ export interface NewEvent {
 export type EventChanges = Partial<Omit<NewEvent, 'seatsAvailable'>>;
 
 /**
- * Criteria for searching upcoming events. No filters exist yet, so the only valid value is
- * `{}` (meaning "no filters"); later cycles add optional fields, all combined with AND.
+ * Criteria for searching upcoming events. Every field is optional; `{}` means no filters.
+ * Given fields are combined with AND.
  */
-export type EventSearchFilters = Record<string, never>;
+export interface EventSearchFilters {
+  /** Case-insensitive substring of the event name; `%`, `_` and `\` match literally. */
+  name?: string;
+  /** Case-insensitive substring of the venue; `%`, `_` and `\` match literally. */
+  venue?: string;
+}
 
 /** Persistence operations the event service needs. */
 export interface EventRepository {
