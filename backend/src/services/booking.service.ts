@@ -1,4 +1,5 @@
 import {
+  bookingAlreadyCancelledError,
   bookingNotFoundError,
   eventAlreadyStartedError,
   eventNotFoundError,
@@ -8,6 +9,7 @@ import {
   notBookingOwnerError,
 } from '../errors/domainErrors';
 import type { Booking } from '../generated/prisma/client';
+import { BookingStatus } from '../generated/prisma/enums';
 import type { Clock } from '../lib/clock';
 import type { BookingRepository, BookingWithEvent } from '../repositories/booking.repository';
 import type { EventRepository } from '../repositories/event.repository';
@@ -92,8 +94,10 @@ export class BookingService {
    * Clock's now, and its tickets go back to the event's seatsAvailable, in one atomic
    * repository call. tickets and totalPrice are kept. Checks run in this order: the booking
    * exists (404), the caller made it (403; admins too, and also for an already cancelled
-   * booking, so non-owners learn nothing about its state), the event has not started (400;
-   * "started" means dateTime at or before now, as for booking). (Already cancelled: cycle 43.)
+   * booking, so non-owners learn nothing about its state), not already cancelled (409), the
+   * event has not started (400; "started" means dateTime at or before now, as for booking).
+   * The repository's atomic cancel checks the status again, so losing a race to a concurrent
+   * cancel gets the same 409 and the seats are returned only once.
    *
    * @param userId - The caller; only the user who made the booking may cancel it.
    * @param bookingId - Id of the booking to cancel.
@@ -101,6 +105,8 @@ export class BookingService {
    * @throws {NotFoundError} NOT_FOUND "Booking not found" if no booking has that id, when
    *   read or at write time.
    * @throws {ForbiddenError} NOT_BOOKING_OWNER if the caller did not make the booking.
+   * @throws {ConflictError} BOOKING_ALREADY_CANCELLED if the booking is already cancelled,
+   *   when read or at write time.
    * @throws {BadRequestError} EVENT_ALREADY_STARTED if the booking's event has started.
    */
   async cancel(userId: string, bookingId: string): Promise<Booking> {
@@ -110,6 +116,9 @@ export class BookingService {
     }
     if (booking.userId !== userId) {
       throw notBookingOwnerError();
+    }
+    if (booking.status === BookingStatus.CANCELLED) {
+      throw bookingAlreadyCancelledError();
     }
     const event = await this.events.findById(booking.eventId);
     if (event === null) {

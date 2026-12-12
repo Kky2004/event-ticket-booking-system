@@ -142,10 +142,12 @@ export function notBookingOwnerError(): ForbiddenError {
 }
 
 /**
- * Not implemented yet (RED stub).
+ * The error for cancelling a booking that is already CANCELLED. Shared by the service check
+ * and the repository's atomic cancel, so losing a race to a concurrent cancel responds
+ * identically. It reveals no dates.
  *
- * @returns A placeholder error.
+ * @returns A 409 ConflictError with code BOOKING_ALREADY_CANCELLED.
  */
 export function bookingAlreadyCancelledError(): ConflictError {
-  return new ConflictError('NOT_IMPLEMENTED', 'Not implemented');
+  return new ConflictError('BOOKING_ALREADY_CANCELLED', 'This booking is already cancelled');
 }
