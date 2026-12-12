@@ -47,10 +47,11 @@ export function LoadingSkeleton({ label, layout, count = 3 }: LoadingSkeletonPro
 function Placeholder({ layout }: { layout: SkeletonLayout }): ReactElement {
   if (layout === 'event-grid') {
     return (
-      <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-card">
-        <div className="h-1.5 bg-ink-200" />
-        <div className="space-y-3 p-5">
-          <div className={cx(bar, 'h-5 w-20')} />
+      <div className="overflow-hidden rounded-3xl border border-ink-200/80 bg-white shadow-soft">
+        <div className="relative h-28 bg-ink-200/70">
+          <div className="absolute -bottom-7 left-5 h-16 w-16 rounded-2xl bg-white ring-1 ring-ink-200" />
+        </div>
+        <div className="space-y-3 px-5 pt-10 pb-5">
           <div className={cx(bar, 'h-6 w-3/4')} />
           <div className={cx(bar, 'h-4 w-1/2')} />
           <div className={cx(bar, 'h-4 w-2/3')} />

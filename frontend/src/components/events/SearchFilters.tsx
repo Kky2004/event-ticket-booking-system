@@ -80,7 +80,7 @@ export function SearchFilters({
   return (
     <div>
       <Button
-        variant="secondary"
+        variant="on-dark"
         className="md:hidden"
         aria-expanded={open}
         aria-controls={formId}
@@ -97,18 +97,39 @@ export function SearchFilters({
         aria-label="Search events"
         noValidate
         onSubmit={handleSubmit}
-        className={cx('card mt-3 md:mt-0', open ? 'block' : 'hidden md:block')}
+        className={cx(
+          'mt-3 rounded-2xl bg-white p-4 text-ink-900 shadow-lifted sm:p-5 md:mt-0',
+          open ? 'block' : 'hidden md:block',
+        )}
       >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <TextField label="Name" type="search" placeholder="e.g. Rock Night" {...text('name')} />
-          <TextField label="Venue" type="search" placeholder="e.g. City Arena" {...text('venue')} />
-          <SelectField label="Category" options={CATEGORY_OPTIONS} {...text('category')} />
-          <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
+          <TextField
+            label="Name"
+            className="lg:col-span-4"
+            type="search"
+            placeholder="e.g. Rock Night"
+            {...text('name')}
+          />
+          <TextField
+            label="Venue"
+            className="lg:col-span-4"
+            type="search"
+            placeholder="e.g. City Arena"
+            {...text('venue')}
+          />
+          <SelectField
+            label="Category"
+            className="lg:col-span-4"
+            options={CATEGORY_OPTIONS}
+            {...text('category')}
+          />
+          <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:gap-3 lg:col-span-6">
             <TextField label="From" type="date" {...text('from')} />
             <TextField label="To" type="date" {...text('to')} />
           </div>
           <TextField
             label="Min price"
+            className="lg:col-span-3"
             inputMode="decimal"
             placeholder="0.00"
             autoComplete="off"
@@ -116,12 +137,13 @@ export function SearchFilters({
           />
           <TextField
             label="Max price"
+            className="lg:col-span-3"
             inputMode="decimal"
             placeholder="Any"
             autoComplete="off"
             {...text('maxPrice')}
           />
-          <div className="flex items-end gap-3 sm:col-span-2">
+          <div className="flex items-end gap-3 sm:col-span-2 lg:col-span-12">
             <Button type="submit" className="flex-1 sm:flex-none">
               Search
             </Button>

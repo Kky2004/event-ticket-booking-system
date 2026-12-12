@@ -8,6 +8,7 @@ import { EventCard } from '../components/events/EventCard';
 import { SearchFilters } from '../components/events/SearchFilters';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
+import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { Toast } from '../components/ui/Toast';
 import { useEventSearch } from '../hooks/useEventSearch';
@@ -75,23 +76,35 @@ export function EventsPage(): ReactElement {
 
   return (
     <section aria-labelledby="events-heading">
-      <h1 id="events-heading" className="text-3xl font-bold">
-        Upcoming events
-      </h1>
-      <p className="mt-2 text-ink-600">Find concerts, conferences, sports and theatre near you.</p>
-      <div className="mt-6">
-        <SearchFilters
-          initial={filters}
-          errors={urlValid ? (serverErrors?.fieldErrors ?? NO_ERRORS) : urlErrors}
-          onSearch={handleSearch}
-          onReset={handleReset}
-        />
+      <div className="bg-night-gradient relative overflow-hidden rounded-3xl px-5 pt-8 pb-5 text-white shadow-lifted sm:px-8 sm:pt-10 sm:pb-8">
+        <HeroArt />
+        <div className="relative max-w-xl">
+          <p className="text-xs font-bold tracking-[0.2em] text-highlight uppercase">
+            Live this season
+          </p>
+          <h1 id="events-heading" className="mt-2 text-4xl font-bold text-white sm:text-5xl">
+            Upcoming events
+          </h1>
+          <p className="mt-3 text-night-200">
+            Find concerts, conferences, sports and theatre near you.
+          </p>
+        </div>
+        <div className="relative mt-6 sm:mt-8">
+          <SearchFilters
+            initial={filters}
+            errors={urlValid ? (serverErrors?.fieldErrors ?? NO_ERRORS) : urlErrors}
+            onSearch={handleSearch}
+            onReset={handleReset}
+          />
+        </div>
       </div>
       <div className="mt-8">
         {state.status === 'idle' && (
-          <div className="card py-12 text-center text-ink-700">
-            Fix the highlighted filters to see events.
-          </div>
+          <EmptyState
+            art="search"
+            title="Check your filters"
+            description="Fix the highlighted filters to see events."
+          />
         )}
         {state.status === 'loading' && (
           <LoadingSkeleton label="Loading events" layout="event-grid" />
@@ -200,21 +213,20 @@ function Results({
 }): ReactElement {
   if (events.length === 0) {
     return (
-      <div className="card py-12 text-center">
-        <p className="font-display text-lg font-bold text-ink-900">
-          {hasFilters ? 'No events match your filters' : 'No upcoming events'}
-        </p>
-        <p className="mt-1 text-sm text-ink-600">
-          {hasFilters
+      <EmptyState
+        art={hasFilters ? 'search' : 'calendar'}
+        title={hasFilters ? 'No events match your filters' : 'No upcoming events'}
+        description={
+          hasFilters
             ? 'Try different filters, or reset them to see every upcoming event.'
-            : 'New events are added regularly. Check back soon.'}
-        </p>
-      </div>
+            : 'New events are added regularly. Check back soon.'
+        }
+      />
     );
   }
   return (
     <>
-      <p className="mb-4 text-sm text-ink-600">
+      <p className="mb-5 text-sm font-semibold text-ink-600">
         {events.length === 1 ? '1 event' : `${String(events.length)} events`}
       </p>
       <ul aria-label="Events" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -225,5 +237,47 @@ function Results({
         ))}
       </ul>
     </>
+  );
+}
+
+/** Stars, a spotlight beam and a small ticket over the hero; decorative, hidden on phones. */
+function HeroArt(): ReactElement {
+  return (
+    <svg
+      className="pointer-events-none absolute -top-6 right-0 hidden h-56 w-80 sm:block"
+      viewBox="0 0 320 224"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path d="M250 -10 170 224h160L330 -10Z" fill="url(#hero-beam)" opacity="0.5" />
+      <defs>
+        <linearGradient id="hero-beam" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#a5b4fc" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#a5b4fc" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <g transform="rotate(-16 236 104)">
+        <path
+          d="M196 78h80a8 8 0 0 1 8 8v8a10 10 0 0 0 0 20v8a8 8 0 0 1-8 8h-80a8 8 0 0 1-8-8v-8a10 10 0 0 0 0-20v-8a8 8 0 0 1 8-8Z"
+          fill="#e11d48"
+        />
+        <path
+          d="M252 82v44"
+          stroke="#fff"
+          strokeOpacity="0.6"
+          strokeWidth="2"
+          strokeDasharray="4 4"
+        />
+        <rect x="200" y="94" width="38" height="7" rx="3.5" fill="#fff" fillOpacity="0.9" />
+        <rect x="200" y="107" width="24" height="6" rx="3" fill="#fbbf24" />
+      </g>
+      <path
+        d="m120 40 2.6 5.4 5.9.9-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.9Z"
+        fill="#fbbf24"
+      />
+      <circle cx="160" cy="150" r="3" fill="#fbbf24" fillOpacity="0.7" />
+      <circle cx="300" cy="190" r="2.5" fill="#fff" fillOpacity="0.6" />
+      <circle cx="96" cy="96" r="2" fill="#fff" fillOpacity="0.5" />
+    </svg>
   );
 }

@@ -81,7 +81,7 @@ export function Modal({ title, onClose, initialFocus, children }: ModalProps): R
     <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
       <div
         data-testid="modal-backdrop"
-        className="absolute inset-0 bg-ink-950/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-night-950/60 backdrop-blur-sm"
         aria-hidden="true"
         onClick={onClose}
       />
@@ -92,10 +92,10 @@ export function Modal({ title, onClose, initialFocus, children }: ModalProps): R
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className="relative max-h-full w-full max-w-md overflow-y-auto rounded-2xl bg-white p-6 shadow-card-hover focus:outline-none"
+        className="relative max-h-full w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-lifted focus:outline-none motion-safe:animate-rise sm:p-7"
       >
         <div className="flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-xl font-bold">
+          <h2 id={titleId} className="text-2xl font-bold">
             {title}
           </h2>
           <button

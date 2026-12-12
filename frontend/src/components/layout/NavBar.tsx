@@ -5,6 +5,7 @@ import type { Role, User } from '../../api/types';
 import { useAuth } from '../../auth/authContext';
 import { ADMIN_HOME, homeFor } from '../../auth/redirect';
 import { cx } from '../../lib/cx';
+import { BrandMark } from '../ui/BrandMark';
 import { Button } from '../ui/Button';
 
 interface NavItem {
@@ -69,14 +70,11 @@ export function NavBar(): ReactElement {
   const links = user === null ? [] : linksFor(user.role);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-ink-200 bg-white/90 backdrop-blur">
+    <header className="bg-night-gradient sticky top-0 z-30 border-b border-white/10 text-white shadow-soft">
       <div className="page flex h-16 items-center justify-between gap-4">
         <nav aria-label="Main" className="flex flex-1 items-center justify-between gap-6">
-          <Link
-            to={homeFor(user?.role ?? 'USER')}
-            className="focus-ring rounded-lg font-display text-lg font-bold text-brand-700"
-          >
-            Event Tickets
+          <Link to={homeFor(user?.role ?? 'USER')} className="focus-ring-dark rounded-lg">
+            <BrandMark />
           </Link>
           <ul className="hidden flex-1 items-center gap-1 md:flex">
             {links.map((item) => (
@@ -85,10 +83,10 @@ export function NavBar(): ReactElement {
                   to={item.to}
                   className={({ isActive }) =>
                     cx(
-                      'focus-ring rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                      'focus-ring-dark rounded-full px-4 py-2 text-sm font-semibold motion-safe:transition-colors',
                       isActive
-                        ? 'bg-brand-50 text-brand-700'
-                        : 'text-ink-600 hover:bg-ink-100 hover:text-ink-900',
+                        ? 'bg-white/15 text-white ring-1 ring-white/20'
+                        : 'text-night-200 hover:bg-white/10 hover:text-white',
                     )
                   }
                 >
@@ -100,7 +98,7 @@ export function NavBar(): ReactElement {
           {user !== null && (
             <div className="hidden items-center gap-3 md:flex">
               <UserBadge user={user} />
-              <Button variant="secondary" size="sm" onClick={handleLogout}>
+              <Button variant="on-dark" size="sm" onClick={handleLogout}>
                 Log out
               </Button>
             </div>
@@ -108,7 +106,7 @@ export function NavBar(): ReactElement {
         </nav>
         <button
           type="button"
-          className="focus-ring inline-flex size-10 items-center justify-center rounded-xl text-ink-700 hover:bg-ink-100 md:hidden"
+          className="focus-ring-dark inline-flex size-10 items-center justify-center rounded-xl text-white hover:bg-white/10 md:hidden"
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
           aria-expanded={menuOpen}
           aria-controls={menuId}
@@ -120,7 +118,11 @@ export function NavBar(): ReactElement {
         </button>
       </div>
       {menuOpen && (
-        <nav id={menuId} aria-label="Mobile" className="border-t border-ink-200 bg-white md:hidden">
+        <nav
+          id={menuId}
+          aria-label="Mobile"
+          className="border-t border-white/10 bg-night-950/60 motion-safe:animate-rise md:hidden"
+        >
           <ul className="page space-y-1 py-3">
             {links.map((item) => (
               <li key={item.to}>
@@ -131,8 +133,10 @@ export function NavBar(): ReactElement {
                   }}
                   className={({ isActive }) =>
                     cx(
-                      'focus-ring block rounded-lg px-3 py-2 text-base font-medium',
-                      isActive ? 'bg-brand-50 text-brand-700' : 'text-ink-700 hover:bg-ink-100',
+                      'focus-ring-dark block rounded-xl px-3 py-2.5 text-base font-semibold',
+                      isActive
+                        ? 'bg-white/15 text-white'
+                        : 'text-night-200 hover:bg-white/10 hover:text-white',
                     )
                   }
                 >
@@ -142,9 +146,9 @@ export function NavBar(): ReactElement {
             ))}
           </ul>
           {user !== null && (
-            <div className="page flex items-center justify-between gap-3 border-t border-ink-100 py-3">
+            <div className="page flex items-center justify-between gap-3 border-t border-white/10 py-3">
               <UserBadge user={user} />
-              <Button variant="secondary" size="sm" onClick={handleLogout}>
+              <Button variant="on-dark" size="sm" onClick={handleLogout}>
                 Log out
               </Button>
             </div>
@@ -159,11 +163,13 @@ export function NavBar(): ReactElement {
 function UserBadge({ user }: { user: User }): ReactElement {
   return (
     <div role="group" aria-label="Signed in user" className="flex min-w-0 items-center gap-2">
-      <span className="truncate text-sm font-medium text-ink-800">{user.name}</span>
+      <span className="truncate text-sm font-medium text-white">{user.name}</span>
       <span
         className={cx(
           'rounded-full px-2 py-0.5 text-xs font-semibold',
-          user.role === 'ADMIN' ? 'bg-accent-100 text-accent-700' : 'bg-ink-100 text-ink-700',
+          user.role === 'ADMIN'
+            ? 'bg-highlight/15 text-highlight ring-1 ring-highlight/30'
+            : 'bg-white/10 text-night-200',
         )}
       >
         {ROLE_LABELS[user.role]}

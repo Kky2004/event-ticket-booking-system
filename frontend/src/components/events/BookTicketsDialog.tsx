@@ -11,6 +11,7 @@ import { formatPrice, totalPrice } from '../../lib/money';
 import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
+import { CATEGORY_STYLES } from './categoryStyles';
 
 /** Props of BookTicketsDialog. */
 export interface BookTicketsDialogProps {
@@ -76,21 +77,26 @@ export function BookTicketsDialog({
 
   return (
     <Modal title="Book tickets" onClose={onClose} initialFocus={inputRef}>
-      <div className="rounded-xl bg-ink-50 p-4">
-        <p className="font-display text-lg font-bold text-ink-950 break-words">{event.name}</p>
-        <p className="mt-1 text-sm text-ink-600 break-words">{event.venue}</p>
-        <p className="text-sm text-ink-600">
-          <time dateTime={event.dateTime}>{formatEventDate(event.dateTime)}</time>
-        </p>
-        <div className="mt-3 flex justify-between text-sm">
-          <span className="tabular font-medium text-ink-800">
+      <div className="overflow-hidden rounded-2xl ring-1 ring-ink-200">
+        <div
+          className={cx('relative px-4 py-3 text-white', CATEGORY_STYLES[event.category].header)}
+        >
+          <p className="font-display text-lg font-bold break-words">{event.name}</p>
+          <p className="mt-0.5 text-sm text-white/90 break-words">{event.venue}</p>
+          <p className="text-sm text-white/90">
+            <time dateTime={event.dateTime}>{formatEventDate(event.dateTime)}</time>
+          </p>
+        </div>
+        <div className="h-0 border-t-2 border-dashed border-ink-200" aria-hidden="true" />
+        <div className="flex justify-between bg-ink-50 px-4 py-2.5 text-sm">
+          <span className="tabular font-semibold text-ink-800">
             {formatPrice(event.ticketPrice)} per ticket
           </span>
           <span className="tabular text-ink-600">{seatsLeftText(event.seatsAvailable)}</span>
         </div>
       </div>
 
-      <label htmlFor={fieldId} className="mt-5 block text-sm font-medium text-ink-800">
+      <label htmlFor={fieldId} className="mt-6 block text-sm font-semibold text-ink-800">
         Tickets
       </label>
       <div className="mt-1.5 flex items-center gap-2">
@@ -116,8 +122,8 @@ export function BookTicketsDialog({
             setText(change.target.value);
           }}
           className={cx(
-            'focus-ring tabular h-10 w-20 rounded-xl border bg-white px-3 text-center text-base text-ink-900 shadow-sm',
-            count.valid ? 'border-ink-300' : 'border-danger-500',
+            'focus-ring tabular h-11 w-20 rounded-xl border bg-white px-3 text-center font-display text-lg font-bold text-ink-900 shadow-sm',
+            count.valid ? 'border-ink-300' : 'border-danger-700 bg-danger-50/40',
           )}
         />
         <StepButton
@@ -131,13 +137,13 @@ export function BookTicketsDialog({
         </StepButton>
       </div>
       {!count.valid && (
-        <p id={errorId} className="mt-1.5 text-sm text-danger-700">
+        <p id={errorId} className="mt-1.5 text-sm font-medium text-danger-700">
           {count.error}
         </p>
       )}
 
-      <div className="mt-5 flex items-baseline justify-between border-t border-ink-100 pt-4">
-        <span className="text-sm font-medium text-ink-700">Total</span>
+      <div className="mt-6 flex items-baseline justify-between rounded-2xl bg-brand-50 px-4 py-3 ring-1 ring-brand-100">
+        <span className="text-sm font-semibold text-brand-800">Total</span>
         <output aria-label="Total" className="tabular font-display text-2xl font-bold text-ink-950">
           {tickets === null ? '—' : formatPrice(totalPrice(event.ticketPrice, tickets))}
         </output>
@@ -154,6 +160,7 @@ export function BookTicketsDialog({
           Cancel
         </Button>
         <Button
+          variant="action"
           disabled={tickets === null || closedForBooking}
           loading={pending}
           onClick={() => {
@@ -185,7 +192,7 @@ function StepButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="focus-ring inline-flex size-10 items-center justify-center rounded-xl border border-ink-300 bg-white text-lg font-semibold text-ink-800 shadow-sm hover:bg-ink-50 disabled:cursor-not-allowed disabled:opacity-40"
+      className="focus-ring inline-flex size-11 items-center justify-center rounded-full border border-ink-300 bg-white text-xl font-semibold text-ink-800 shadow-sm hover:border-brand-500 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
     >
       <span aria-hidden="true">{children}</span>
     </button>
