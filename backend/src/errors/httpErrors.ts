@@ -35,3 +35,15 @@ export class UnauthorizedError extends AppError {
     this.name = 'UnauthorizedError';
   }
 }
+
+/** 403 Forbidden: the caller is authenticated but not allowed to do this. */
+export class ForbiddenError extends AppError {
+  /**
+   * @param code - Stable error code, e.g. `FORBIDDEN`.
+   * @param message - Human-readable explanation for the client.
+   */
+  constructor(code: string, message: string) {
+    super(403, code, message);
+    this.name = 'ForbiddenError';
+  }
+}
