@@ -24,6 +24,19 @@ export class ValidationError extends AppError {
   }
 }
 
+/** 400 Bad Request with a specific code, for a broken business rule on the input. */
+export class BadRequestError extends AppError {
+  /**
+   * @param code - Stable error code, e.g. `INVALID_TICKETS`.
+   * @param message - Human-readable explanation for the client.
+   * @param details - Optional per-field problems (without the submitted values).
+   */
+  constructor(code: string, message: string, details?: readonly ErrorDetail[]) {
+    super(400, code, message, details);
+    this.name = 'BadRequestError';
+  }
+}
+
 /** 401 Unauthorized: missing or invalid credentials. */
 export class UnauthorizedError extends AppError {
   /**

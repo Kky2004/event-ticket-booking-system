@@ -1,4 +1,5 @@
 import {
+  BadRequestError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -83,4 +84,17 @@ export function unauthenticatedError(): UnauthorizedError {
  */
 export function adminRequiredError(): ForbiddenError {
   return new ForbiddenError('FORBIDDEN', 'Admin access required');
+}
+
+/** Largest ticket count accepted: the maximum of PostgreSQL's 32-bit `Int` column. */
+export const MAX_TICKETS = 2147483647;
+
+/**
+ * The error for a ticket count that is not a whole number from 1 to MAX_TICKETS.
+ *
+ * @returns A 400 BadRequestError with code INVALID_TICKETS and a detail on `tickets`.
+ */
+export function invalidTicketsError(): BadRequestError {
+  const message = `Tickets must be a whole number from 1 to ${String(MAX_TICKETS)}`;
+  return new BadRequestError('INVALID_TICKETS', message, [{ path: 'tickets', message }]);
 }

@@ -168,6 +168,7 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 **5. Booking**
 32. BookingService.book: creates CONFIRMED booking, `totalPrice = ticketPrice × tickets` via `Prisma.Decimal` (assert 19.99 × 3 = 59.97 exactly), decrements seats (unit, fake repo + clock).
 33. tickets not an integer / < 1 → 400 `INVALID_TICKETS`.
+    Final rule: tickets must be a whole number from 1 to 2147483647 (the `Int` column maximum); 0, negatives, fractions, NaN, Infinity, strings, null and undefined → 400 `INVALID_TICKETS` (a `BadRequestError`, not the generic `VALIDATION_ERROR`) with one detail on `tickets`. The check runs in `BookingService.book` **before the event lookup**, so an invalid count for an unknown event gets 400, not 404; on rejection the repository's `book()` is never called and seats are unchanged.
 34. tickets > seatsAvailable → 400 `INSUFFICIENT_SEATS`, seats unchanged (integration asserts DB).
 35. past/started event → 400 `EVENT_ALREADY_STARTED`; unknown event → 404.
 36. `POST /api/events/:id/book` integration: 201 with booking; 401 without token; seats decremented in DB.
