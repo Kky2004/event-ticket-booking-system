@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios';
+import { isRecord } from '../lib/guards';
 
 /** One field-level problem, as the backend lists it in `error.details`. */
 export interface ErrorDetail {
@@ -72,10 +73,6 @@ export function toApiError(error: unknown): ApiError {
 
 function unknownError(status: number | null): ApiError {
   return new ApiError({ status, code: UNKNOWN_ERROR, message: UNKNOWN_ERROR_MESSAGE });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isNonEmptyString(value: unknown): value is string {
