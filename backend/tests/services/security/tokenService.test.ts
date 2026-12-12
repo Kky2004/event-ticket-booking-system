@@ -126,6 +126,25 @@ describe('JwtTokenService.verify', () => {
     ).toThrow(InvalidTokenError);
   });
 
+  it('rejects a correctly signed token that has no exp claim', () => {
+    const payload: Record<string, unknown> = {
+      sub: 'user-123',
+      role: 'USER',
+      iat: issuedAtSeconds,
+    };
+    const tokenWithoutExpiry = jwt.sign(payload, secret, { algorithm: 'HS256' });
+
+    expect(jwt.decode(tokenWithoutExpiry)).not.toHaveProperty('exp');
+    expect(() => verifierAt(60).verify(tokenWithoutExpiry)).toThrow(InvalidTokenError);
+  });
+
+  it('still accepts a normal token, which always carries exp', () => {
+    const token = issuer.sign({ sub: 'user-123', role: 'USER' });
+
+    expect(jwt.decode(token)).toHaveProperty('exp');
+    expect(verifierAt(60).verify(token)).toEqual({ sub: 'user-123', role: 'USER' });
+  });
+
   it('rejects malformed input', () => {
     expect(() => verifierAt(60).verify('not-a-jwt')).toThrow(InvalidTokenError);
   });
