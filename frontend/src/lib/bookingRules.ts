@@ -1,4 +1,5 @@
 import type { BookingStatus, EventSummary } from '../api/types';
+import { hasStarted } from './eventRules';
 
 /**
  * Whether the owner may cancel a booking, using the backend's rules: only a CONFIRMED booking,
@@ -9,8 +10,8 @@ import type { BookingStatus, EventSummary } from '../api/types';
  * @returns True when the Cancel button should be offered.
  */
 export function canCancel(
-  _booking: { status: BookingStatus; event: Pick<EventSummary, 'dateTime'> },
-  _now: Date = new Date(),
+  booking: { status: BookingStatus; event: Pick<EventSummary, 'dateTime'> },
+  now: Date = new Date(),
 ): boolean {
-  throw new Error('Not implemented');
+  return booking.status === 'CONFIRMED' && !hasStarted(booking.event, now);
 }

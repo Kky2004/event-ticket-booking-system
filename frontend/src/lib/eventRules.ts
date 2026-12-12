@@ -9,8 +9,8 @@ export type BookBlockReason = 'SOLD_OUT' | 'STARTED';
  * @param event - The event.
  * @returns True when seatsAvailable is 0.
  */
-export function isSoldOut(_event: Pick<Event, 'seatsAvailable'>): boolean {
-  throw new Error('Not implemented');
+export function isSoldOut(event: Pick<Event, 'seatsAvailable'>): boolean {
+  return event.seatsAvailable === 0;
 }
 
 /**
@@ -21,8 +21,8 @@ export function isSoldOut(_event: Pick<Event, 'seatsAvailable'>): boolean {
  * @param now - The current time; defaults to the system clock.
  * @returns True when the event's start time is now or in the past.
  */
-export function hasStarted(_event: Pick<Event, 'dateTime'>, _now: Date = new Date()): boolean {
-  throw new Error('Not implemented');
+export function hasStarted(event: Pick<Event, 'dateTime'>, now: Date = new Date()): boolean {
+  return Date.parse(event.dateTime) <= now.getTime();
 }
 
 /**
@@ -34,8 +34,11 @@ export function hasStarted(_event: Pick<Event, 'dateTime'>, _now: Date = new Dat
  * @returns 'STARTED', 'SOLD_OUT', or null when the event can be booked.
  */
 export function bookBlockReason(
-  _event: Pick<Event, 'seatsAvailable' | 'dateTime'>,
-  _now: Date = new Date(),
+  event: Pick<Event, 'seatsAvailable' | 'dateTime'>,
+  now: Date = new Date(),
 ): BookBlockReason | null {
-  throw new Error('Not implemented');
+  if (hasStarted(event, now)) {
+    return 'STARTED';
+  }
+  return isSoldOut(event) ? 'SOLD_OUT' : null;
 }
