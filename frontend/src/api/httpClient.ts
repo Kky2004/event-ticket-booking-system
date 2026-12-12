@@ -1,4 +1,4 @@
-import axios, { isAxiosError } from 'axios';
+import axios, { AxiosHeaders, isAxiosError } from 'axios';
 import type { AxiosAdapter, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import type { TokenStorage } from '../auth/tokenStorage';
 import { toApiError } from './apiError';
@@ -15,7 +15,10 @@ export interface HttpClientOptions {
   baseURL?: string;
   /** Where the current session (token) is read from and cleared. */
   session: Pick<TokenStorage, 'load' | 'clear'>;
-  /** Called after a 401 has cleared the session (except for a failed login). */
+  /**
+   * Called after a 401 has cleared the session (except for a failed login, and except when the
+   * request was sent with another token than the current one).
+   */
   onUnauthorized: () => void;
   /** Replaces the network layer; for tests. */
   adapter?: AxiosAdapter;
@@ -24,7 +27,9 @@ export interface HttpClientOptions {
 /**
  * Creates the one axios instance the app uses. It sends `Authorization: Bearer <token>` only
  * when a session exists and only to the API base URL, and every failure rejects with an
- * ApiError. Tokens are never logged.
+ * ApiError. A 401 ends the session only if the request carried the current token, so a late
+ * answer to a request from before a re-login cannot log out the new session. Tokens are never
+ * logged.
  *
  * @param options - Base URL, session access, the 401 callback and an optional adapter.
  * @returns The configured axios instance.
@@ -36,10 +41,13 @@ export function createHttpClient(options: HttpClientOptions): AxiosInstance {
     client.defaults.adapter = options.adapter;
   }
 
+  const bearerFor = (token: string | undefined): string | undefined =>
+    token === undefined ? undefined : `Bearer ${token}`;
+
   client.interceptors.request.use((config) => {
-    const token = options.session.load()?.token;
-    if (token !== undefined && isApiRequest(client, config, baseURL)) {
-      config.headers.set('Authorization', `Bearer ${token}`);
+    const authorization = bearerFor(options.session.load()?.token);
+    if (authorization !== undefined && isApiRequest(client, config, baseURL)) {
+      config.headers.set('Authorization', authorization);
     }
     return config;
   });
@@ -51,7 +59,8 @@ export function createHttpClient(options: HttpClientOptions): AxiosInstance {
       apiError.status === 401 &&
       config !== undefined &&
       isApiRequest(client, config, baseURL) &&
-      !isLoginRequest(client, config, baseURL)
+      !isLoginRequest(client, config, baseURL) &&
+      sentAuthorization(config) === bearerFor(options.session.load()?.token)
     ) {
       options.session.clear();
       options.onUnauthorized();
@@ -60,6 +69,12 @@ export function createHttpClient(options: HttpClientOptions): AxiosInstance {
   });
 
   return client;
+}
+
+/** The Authorization header a request was sent with, if any. */
+function sentAuthorization(config: InternalAxiosRequestConfig): string | undefined {
+  const value = AxiosHeaders.from(config.headers).get('Authorization');
+  return typeof value === 'string' ? value : undefined;
 }
 
 /** VITE_API_BASE_URL if set and not empty, else the default. */
