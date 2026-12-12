@@ -63,10 +63,11 @@ export function renderWithProviders(
 export function LocationDisplay(): ReactElement {
   const location = useLocation();
   return (
-    <output data-testid="location" data-state={JSON.stringify(location.state ?? null)}>
+    // A plain div: <output> has the implicit role "status" and would clash with real alerts.
+    <div data-testid="location" data-state={JSON.stringify(location.state ?? null)}>
       {location.pathname}
       {location.search}
-    </output>
+    </div>
   );
 }
 
