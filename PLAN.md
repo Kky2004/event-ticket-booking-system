@@ -146,6 +146,7 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 22. update to another event's eventCode → 409; updating to its own code → 200.
 23. `PUT` → 401 / 403 for non-admin.
 24. `DELETE /api/events/:id` → 204; 404 unknown; 401/403.
+    Guards are added in the same cycle (401/403 tests in RED), so DELETE is never unguarded in a commit. Order: auth → `:id` format (400) → existence (404).
 
 **4. Search**
 26. `GET /api/events/search` with no filters = upcoming list.
@@ -172,6 +173,7 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 43. already cancelled → 409 `BOOKING_ALREADY_CANCELLED`.
 44. `POST /api/bookings/:id/cancel` integration: 200, seats restored in DB atomically; 401 without token.
 44a. `DELETE /api/events/:id` for an event with bookings → 409 `EVENT_HAS_BOOKINGS`.
+    The `Booking.event` relation is `onDelete: Restrict`, so deleting such an event fails in the database with a foreign-key violation (expected Prisma P2003; confirm the shape in a real run). 44a maps that to 409 `EVENT_HAS_BOOKINGS` in `PrismaEventRepository.delete` (and may add a service-level check); cycle 24's delete does not handle it.
 
 **7. Add seats**
 45. EventService.addSeats increments seats (unit); 404 unknown event.
