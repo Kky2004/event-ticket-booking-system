@@ -105,7 +105,8 @@ function toDomainWriteError(error: unknown): unknown {
  * Turns search filters into Prisma where-conditions, one per filter given; the caller combines
  * them with AND. name and venue become case-insensitive "contains" conditions on escaped text;
  * category is an exact match; from and to are inclusive dateTime bounds (gte / lte), ANDed with
- * the caller's strict `dateTime > after`.
+ * the caller's strict `dateTime > after`; minPrice and maxPrice are inclusive ticketPrice bounds
+ * compared as Decimals in the database.
  */
 function toFilterConditions(filters: EventSearchFilters): Prisma.EventWhereInput[] {
   const conditions: Prisma.EventWhereInput[] = [];
@@ -123,6 +124,12 @@ function toFilterConditions(filters: EventSearchFilters): Prisma.EventWhereInput
   }
   if (filters.to !== undefined) {
     conditions.push({ dateTime: { lte: filters.to } });
+  }
+  if (filters.minPrice !== undefined) {
+    conditions.push({ ticketPrice: { gte: filters.minPrice } });
+  }
+  if (filters.maxPrice !== undefined) {
+    conditions.push({ ticketPrice: { lte: filters.maxPrice } });
   }
   return conditions;
 }

@@ -132,6 +132,32 @@ function queryDateTime(label: string) {
     .transform((value) => new Date(value));
 }
 
+/** A plain decimal price: digits, optionally a point and one or two more digits. */
+const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
+
+/**
+ * A price query parameter, given once, as a plain decimal string (PRICE_PATTERN: no sign,
+ * exponent, hex or spaces; at most 2 decimals) below the ticketPrice column's limit. It is
+ * parsed straight from the string into an exact Prisma.Decimal, never through a JS number.
+ *
+ * @param label - Human-readable parameter name, e.g. `Min price`.
+ * @returns A zod schema producing a Prisma.Decimal.
+ */
+function queryPrice(label: string) {
+  return singleQueryString(label).transform((value, ctx) => {
+    const problem = !PRICE_PATTERN.test(value)
+      ? `${label} must be a decimal number with at most 2 decimal places, e.g. 19.99`
+      : new Prisma.Decimal(value).greaterThanOrEqualTo(EVENT_LIMITS.ticketPriceExclusiveMax)
+        ? `${label} must be less than ${EVENT_LIMITS.ticketPriceExclusiveMax.toFixed()}`
+        : undefined;
+    if (problem !== undefined) {
+      ctx.issues.push({ code: 'custom', message: problem, input: value });
+      return z.NEVER;
+    }
+    return new Prisma.Decimal(value);
+  });
+}
+
 /**
  * A query parameter that must be a single string. A repeated parameter (`?name=a&name=b`)
  * arrives as an array and is rejected with "<label> must be given only once".
@@ -154,8 +180,21 @@ function fromNotAfterTo(query: { from?: unknown; to?: unknown }): boolean {
 }
 
 /**
+ * True unless both price bounds parsed to Decimals and minPrice is greater than maxPrice.
+ * Like fromNotAfterTo, it ignores raw inputs of fields that failed their own checks, so a bad
+ * bound gets only its own detail.
+ */
+function minPriceNotAboveMaxPrice(query: { minPrice?: unknown; maxPrice?: unknown }): boolean {
+  return (
+    !(query.minPrice instanceof Prisma.Decimal && query.maxPrice instanceof Prisma.Decimal) ||
+    query.minPrice.lessThanOrEqualTo(query.maxPrice)
+  );
+}
+
+/**
  * Query string of GET /api/events/search; unknown parameters are dropped. `from` may equal
- * `to`, but not be later (reported on `from`).
+ * `to`, but not be later (reported on `from`); likewise `minPrice` may equal `maxPrice`, but
+ * not be greater (reported on `minPrice`).
  */
 export const searchEventsQuerySchema = z
   .object({
@@ -166,8 +205,15 @@ export const searchEventsQuerySchema = z
     /** Inclusive bounds on dateTime; the service still applies the upcoming cutoff. */
     from: queryDateTime('From').optional(),
     to: queryDateTime('To').optional(),
+    /** Inclusive bounds on ticketPrice, as exact Decimals. */
+    minPrice: queryPrice('Min price').optional(),
+    maxPrice: queryPrice('Max price').optional(),
   })
-  .refine(fromNotAfterTo, { error: 'From must not be later than To', path: ['from'] });
+  .refine(fromNotAfterTo, { error: 'From must not be later than To', path: ['from'] })
+  .refine(minPriceNotAboveMaxPrice, {
+    error: 'Min price must not be greater than Max price',
+    path: ['minPrice'],
+  });
 
 /** The parsed search query, as validateQuery stores it in `res.locals.query`. */
 export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
