@@ -3,6 +3,7 @@ import { AuthService } from '../../src/services/auth.service';
 import { FakePasswordHasher } from '../helpers/fakes/fakePasswordHasher';
 import { FakeTokenService } from '../helpers/fakes/fakeTokenService';
 import { InMemoryUserRepository } from '../helpers/fakes/inMemoryUserRepository';
+import type { PasswordHasher } from '../../src/services/security/passwordHasher';
 
 const input = { email: 'asha@example.com', name: 'Asha', password: 'S3cure!pass' };
 
@@ -198,5 +199,63 @@ describe('AuthService.login with invalid credentials', () => {
 
     expect(compareSpy).toHaveBeenCalledTimes(1);
     expect(compareSpy).toHaveBeenCalledWith(input.password, expect.any(String));
+  });
+});
+
+describe('AuthService dummy password hash', () => {
+  /** A hasher whose hash() settles only when the test says so. */
+  function controllableHasher() {
+    let settle: { resolve: (hash: string) => void; reject: (error: Error) => void } | undefined;
+    const compare = jest.fn((_plain: string, _hash: string) => Promise.resolve(false));
+    const hasher: PasswordHasher = {
+      hash: () =>
+        new Promise<string>((resolve, reject) => {
+          settle = { resolve, reject };
+        }),
+      compare,
+    };
+    const control = () => {
+      if (settle === undefined) {
+        throw new Error('hash() was not called');
+      }
+      return settle;
+    };
+    return { hasher, compare, control };
+  }
+
+  const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('makes a login that arrives before the dummy hash is ready wait for it', async () => {
+    const { hasher, compare, control } = controllableHasher();
+    const service = new AuthService(new InMemoryUserRepository(), hasher, new FakeTokenService());
+
+    const attempt = service.login({ email: 'nobody@example.com', password: 'S3cure!pass' });
+    await flushPromises();
+    expect(compare).not.toHaveBeenCalled();
+
+    control().resolve('dummy-hash');
+
+    await expect(attempt).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(compare).toHaveBeenCalledWith('S3cure!pass', 'dummy-hash');
+  });
+
+  it('does not cause an unhandled rejection if the dummy hash fails, and surfaces it on login', async () => {
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const { hasher, control } = controllableHasher();
+      const service = new AuthService(new InMemoryUserRepository(), hasher, new FakeTokenService());
+
+      control().reject(new Error('hashing failed'));
+      await flushPromises();
+      await flushPromises();
+
+      expect(unhandled).not.toHaveBeenCalled();
+      await expect(
+        service.login({ email: 'nobody@example.com', password: 'S3cure!pass' }),
+      ).rejects.toThrow('hashing failed');
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 });
