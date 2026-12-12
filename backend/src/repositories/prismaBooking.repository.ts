@@ -64,4 +64,25 @@ export class PrismaBookingRepository implements BookingRepository {
       orderBy: [{ bookedAt: 'desc' }, { id: 'asc' }],
     });
   }
+
+  /**
+   * Not implemented yet (RED stub; the Prisma version comes with cycle 44).
+   *
+   * @param _id - Booking id to look up.
+   * @returns Never resolves successfully yet.
+   */
+  findById(_id: string): Promise<Booking | null> {
+    return Promise.reject(new Error('Not implemented'));
+  }
+
+  /**
+   * Not implemented yet (RED stub; the Prisma version comes with cycle 44).
+   *
+   * @param _bookingId - Id of the booking to cancel.
+   * @param _cancelledAt - When it was cancelled.
+   * @returns Never resolves successfully yet.
+   */
+  cancel(_bookingId: string, _cancelledAt: Date): Promise<Booking> {
+    return Promise.reject(new Error('Not implemented'));
+  }
 }

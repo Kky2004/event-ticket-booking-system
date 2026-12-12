@@ -599,3 +599,82 @@ describe('BookingService.listForUser', () => {
     expect(list).toEqual([]);
   });
 });
+
+describe('BookingService.cancel', () => {
+  const CANCEL_TIME = new Date('2026-12-20T08:30:00.000Z');
+
+  /**
+   * Like setup(), but the Clock can be moved: bookings are made at NOW, then the clock is
+   * moved to CANCEL_TIME before cancelling, so bookedAt and cancelledAt differ.
+   */
+  async function setupWithBookings() {
+    const events = new InMemoryEventRepository();
+    const bookings = new InMemoryBookingRepository(events);
+    let now = NOW;
+    const clock: Clock = { now: () => now };
+    const service = new BookingService(bookings, events, clock);
+    const rock = await events.create(eventData({ eventCode: 'ROCK', seatsAvailable: 10 }));
+    const jazz = await events.create(eventData({ eventCode: 'JAZZ', seatsAvailable: 20 }));
+    const target = await service.book({ userId: USER_ID, eventId: rock.id, tickets: 3 });
+    const sameEvent = await service.book({ userId: 'user-2', eventId: rock.id, tickets: 2 });
+    const otherEvent = await service.book({ userId: USER_ID, eventId: jazz.id, tickets: 4 });
+    now = CANCEL_TIME;
+    return { events, bookings, service, rock, jazz, target, sameEvent, otherEvent };
+  }
+
+  it('returns the booking as CANCELLED with cancelledAt from the clock', async () => {
+    const { service, target } = await setupWithBookings();
+
+    const cancelled = await service.cancel(USER_ID, target.id).catch(() => undefined);
+
+    expect(cancelled).toMatchObject({
+      id: target.id,
+      status: 'CANCELLED',
+      cancelledAt: CANCEL_TIME,
+    });
+  });
+
+  it('stores the cancelled booking and returns the stored one', async () => {
+    const { bookings, service, target } = await setupWithBookings();
+
+    const cancelled = await service.cancel(USER_ID, target.id).catch(() => undefined);
+
+    const stored = await bookings.findById(target.id);
+    expect(stored).toMatchObject({ status: 'CANCELLED', cancelledAt: CANCEL_TIME });
+    expect(cancelled).toEqual(stored);
+  });
+
+  it("gives the booking's tickets back to the event: 5 -> 8 after cancelling 3", async () => {
+    const { events, service, rock, target } = await setupWithBookings();
+    expect((await events.findById(rock.id))?.seatsAvailable).toBe(5);
+
+    await service.cancel(USER_ID, target.id).catch(() => undefined);
+
+    expect((await events.findById(rock.id))?.seatsAvailable).toBe(8);
+  });
+
+  it('keeps tickets, totalPrice, owner, event and bookedAt unchanged', async () => {
+    const { service, target } = await setupWithBookings();
+
+    const cancelled = await service.cancel(USER_ID, target.id).catch(() => undefined);
+
+    expect(cancelled).toMatchObject({
+      userId: USER_ID,
+      eventId: target.eventId,
+      tickets: 3,
+      bookedAt: NOW,
+    });
+    expect(cancelled?.totalPrice.equals(new Prisma.Decimal('59.97'))).toBe(true);
+  });
+
+  it('leaves other bookings and other events untouched', async () => {
+    const { events, bookings, service, jazz, target, sameEvent, otherEvent } =
+      await setupWithBookings();
+
+    await service.cancel(USER_ID, target.id).catch(() => undefined);
+
+    expect(await bookings.findById(sameEvent.id)).toEqual(sameEvent);
+    expect(await bookings.findById(otherEvent.id)).toEqual(otherEvent);
+    expect((await events.findById(jazz.id))?.seatsAvailable).toBe(16);
+  });
+});

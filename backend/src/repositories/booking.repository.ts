@@ -36,4 +36,20 @@ export interface BookingRepository {
    *   bookedAt, ties ordered by id ascending.
    */
   findByUser(userId: string): Promise<BookingWithEvent[]>;
+
+  /**
+   * @param id - Booking id to look up.
+   * @returns The booking with that id, or null if none exists.
+   */
+  findById(id: string): Promise<Booking | null>;
+
+  /**
+   * Atomically marks the booking CANCELLED with `cancelledAt` and gives its tickets back to
+   * the event's seatsAvailable: either both happen or neither does.
+   *
+   * @param bookingId - Id of the booking to cancel.
+   * @param cancelledAt - When it was cancelled.
+   * @returns The updated booking.
+   */
+  cancel(bookingId: string, cancelledAt: Date): Promise<Booking>;
 }

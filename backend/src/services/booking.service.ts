@@ -84,6 +84,17 @@ export class BookingService {
   listForUser(userId: string): Promise<BookingWithEvent[]> {
     return this.bookings.findByUser(userId);
   }
+
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @param _userId - The caller.
+   * @param _bookingId - Id of the booking to cancel.
+   * @returns Never resolves successfully yet.
+   */
+  cancel(_userId: string, _bookingId: string): Promise<Booking> {
+    return Promise.reject(new Error('Not implemented'));
+  }
 }
 
 /** True when `tickets` is a whole number from 1 to MAX_TICKETS (rejects NaN, Infinity, non-numbers). */

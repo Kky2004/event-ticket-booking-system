@@ -66,4 +66,33 @@ export class InMemoryBookingRepository implements BookingRepository {
     );
     return Promise.resolve(mine);
   }
+
+  findById(id: string): Promise<Booking | null> {
+    return Promise.resolve(this.bookings.find((booking) => booking.id === id) ?? null);
+  }
+
+  /**
+   * Same contract as the Prisma version: status, cancelledAt and the seat return change
+   * together. Checks and changes everything synchronously (atomic); rejects with nothing
+   * changed for an unknown booking or a missing event.
+   */
+  cancel(bookingId: string, cancelledAt: Date): Promise<Booking> {
+    const bookingIndex = this.bookings.findIndex((booking) => booking.id === bookingId);
+    const booking = this.bookings[bookingIndex];
+    if (booking === undefined) {
+      return Promise.reject(new Error(`fake: no booking with id ${bookingId}`));
+    }
+    const eventIndex = this.events.events.findIndex((event) => event.id === booking.eventId);
+    const event = this.events.events[eventIndex];
+    if (event === undefined) {
+      return Promise.reject(new Error(`fake: no event with id ${booking.eventId}`));
+    }
+    this.events.events[eventIndex] = {
+      ...event,
+      seatsAvailable: event.seatsAvailable + booking.tickets,
+    };
+    const cancelled: Booking = { ...booking, status: BookingStatus.CANCELLED, cancelledAt };
+    this.bookings[bookingIndex] = cancelled;
+    return Promise.resolve(cancelled);
+  }
 }
