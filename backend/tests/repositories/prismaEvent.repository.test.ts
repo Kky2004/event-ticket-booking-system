@@ -166,13 +166,51 @@ describe('PrismaEventRepository.delete error mapping', () => {
     });
   });
 
+  it('maps P2003 on Booking_eventId_fkey to ConflictError 409 EVENT_HAS_BOOKINGS', async () => {
+    const attempt = repositoryWhoseDeleteFails(restrictViolation('Booking_eventId_fkey')).delete(
+      id,
+    );
+
+    await expect(attempt).rejects.toBeInstanceOf(ConflictError);
+    await expect(attempt).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'EVENT_HAS_BOOKINGS',
+      message: 'This event has bookings and cannot be deleted',
+    });
+  });
+
   it.each([
+    ['P2003 on another foreign key', restrictViolation('Booking_userId_fkey')],
+    ['P2003 with no constraint reported', restrictViolation(undefined)],
     [
       'a different Prisma error code',
-      knownRequestError('P2003', { index: 'Booking_eventId_fkey' }),
+      knownRequestError('P2002', { index: 'Booking_eventId_fkey' }),
     ],
     ['a non-Prisma error', new Error('connection lost')],
   ])('rethrows %s unchanged', async (_case, error) => {
     await expect(repositoryWhoseDeleteFails(error).delete(id)).rejects.toBe(error);
   });
 });
+
+/**
+ * Builds a P2003 shaped like the one Prisma 7.10.1 + PrismaPg throws when deleting an Event
+ * that a Booking still references (confirmed in a real run): kind RestrictViolation,
+ * PostgreSQL code 23001, constraint `{ index: '<name>' }` (omitted when `index` is undefined).
+ */
+function restrictViolation(index: string | undefined): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError('Foreign key constraint violated', {
+    code: 'P2003',
+    clientVersion: '7.10.1',
+    meta: {
+      modelName: 'Event',
+      driverAdapterError: {
+        name: 'DriverAdapterError',
+        cause: {
+          originalCode: '23001',
+          kind: 'RestrictViolation',
+          ...(index === undefined ? {} : { constraint: { index } }),
+        },
+      },
+    },
+  });
+}
