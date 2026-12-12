@@ -17,8 +17,11 @@ export const EVENT_LIMITS = {
 
 const CATEGORY_VALUES = Object.values(Category);
 const categoryMessage = `Category must be one of: ${CATEGORY_VALUES.join(', ')}`;
-const dateTimeFormatMessage =
-  'Date and time must be an ISO 8601 date-time with seconds and a time zone offset, e.g. 2027-03-01T19:30:00Z';
+/** Error message for a value that is not an ISO 8601 date-time with an offset. */
+function isoDateTimeMessage(label: string): string {
+  return `${label} must be an ISO 8601 date-time with seconds and a time zone offset, e.g. 2027-03-01T19:30:00Z`;
+}
+const dateTimeFormatMessage = isoDateTimeMessage('Date and time');
 
 /** A required string, trimmed, non-empty and at most `maxLength` characters after trimming. */
 function trimmedText(label: string, maxLength: number) {
@@ -102,19 +105,13 @@ export const SEARCH_TEXT_MAX_LENGTH = 200;
 
 /**
  * A search-text query parameter: a single value, trimmed, 1 to SEARCH_TEXT_MAX_LENGTH
- * characters. A repeated parameter (`?name=a&name=b`) arrives as an array and is rejected.
+ * characters, given once.
  *
  * @param label - Human-readable parameter name, e.g. `Name`.
  * @returns A zod schema producing the trimmed string.
  */
 function searchText(label: string) {
-  return z
-    .string({
-      error: (issue) =>
-        Array.isArray(issue.input)
-          ? `${label} must be given only once`
-          : `${label} must be a string`,
-    })
+  return singleQueryString(label)
     .trim()
     .min(1, { error: `${label} must not be empty` })
     .max(SEARCH_TEXT_MAX_LENGTH, {
@@ -122,13 +119,48 @@ function searchText(label: string) {
     });
 }
 
-/** Query string of GET /api/events/search; unknown parameters are dropped. */
-export const searchEventsQuerySchema = z.object({
-  name: searchText('Name').optional(),
-  venue: searchText('Venue').optional(),
-  /** Exact, uppercase enum value as on create; anything else (repeats too) lists the values. */
-  category: z.enum(Category, { error: categoryMessage }).optional(),
-});
+/**
+ * A date-time query parameter in the same format as an event's dateTime (ISO 8601 with an
+ * offset), given once, parsed to a Date.
+ *
+ * @param label - Human-readable parameter name, e.g. `From`.
+ * @returns A zod schema producing a Date.
+ */
+function queryDateTime(label: string) {
+  return singleQueryString(label)
+    .pipe(z.iso.datetime({ offset: true, error: isoDateTimeMessage(label) }))
+    .transform((value) => new Date(value));
+}
+
+/**
+ * A query parameter that must be a single string. A repeated parameter (`?name=a&name=b`)
+ * arrives as an array and is rejected with "<label> must be given only once".
+ */
+function singleQueryString(label: string): z.ZodString {
+  return z.string({
+    error: (issue) =>
+      Array.isArray(issue.input) ? `${label} must be given only once` : `${label} must be a string`,
+  });
+}
+
+/**
+ * Query string of GET /api/events/search; unknown parameters are dropped. `from` may equal
+ * `to`, but not be later (reported on `from`).
+ */
+export const searchEventsQuerySchema = z
+  .object({
+    name: searchText('Name').optional(),
+    venue: searchText('Venue').optional(),
+    /** Exact, uppercase enum value as on create; anything else (repeats too) lists the values. */
+    category: z.enum(Category, { error: categoryMessage }).optional(),
+    /** Inclusive bounds on dateTime; the service still applies the upcoming cutoff. */
+    from: queryDateTime('From').optional(),
+    to: queryDateTime('To').optional(),
+  })
+  .refine((query) => query.from === undefined || query.to === undefined || query.from <= query.to, {
+    error: 'From must not be later than To',
+    path: ['from'],
+  });
 
 /** The parsed search query, as validateQuery stores it in `res.locals.query`. */
 export type SearchEventsQuery = z.infer<typeof searchEventsQuerySchema>;
