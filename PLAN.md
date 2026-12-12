@@ -137,6 +137,8 @@ Commit trailer (per CLAUDE.md): two blank lines, then `Co-authored-by: Claude <A
 16. `POST /api/events` admin → 201 (integration).
 17. `POST /api/events` → 401 without token, 403 as USER.
 18. create validation: bad category, past dateTime, price < 0, seats non-integer/negative, missing fields → 400.
+    The zod schema checks shape only (types, ranges, valid ISO date); the past-dateTime 400 comes from EventService (cycle 14).
+    ticketPrice must have at most 2 decimal places and be below 100,000,000 (DB column is `Decimal(10,2)`); both → 400.
 19. `POST /api/events` duplicate code → 409 (integration, relies on DB unique too — map Prisma `P2002` → 409).
 20. `GET /api/events` returns only upcoming, sorted by dateTime asc; 401 without token.
 21. `PUT /api/events/:id` partial update → 200 (admin); 404 unknown id; 400 invalid id/body.
