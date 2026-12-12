@@ -63,11 +63,20 @@ describe('EventCard', () => {
       [10, '10 seats left'],
       [9, 'Only 9 left'],
       [1, 'Only 1 left'],
-      [0, 'Sold out'],
     ])('with %i seats it says "%s"', (seatsAvailable, text) => {
       const { card } = renderCard({ seatsAvailable });
 
       expect(within(card).getByText(text)).toBeInTheDocument();
+    });
+
+    it('with 0 seats a Sold out ribbon (real text, not a button) says so', () => {
+      const { card } = renderCard({ seatsAvailable: 0 });
+
+      const ribbon = within(card)
+        .getAllByText('Sold out')
+        .find((element) => element.closest('button') === null);
+      expect(ribbon).toBeDefined();
+      expect(ribbon).not.toHaveAttribute('aria-hidden');
     });
   });
 
@@ -111,13 +120,13 @@ describe('EventCard', () => {
       expect(button).toHaveAccessibleDescription('Rock Night');
     });
 
-    it('is disabled and says Sold out at 0 seats, showing Sold out only once', async () => {
+    it('is disabled and says Sold out at 0 seats, next to the Sold out ribbon', async () => {
       const onBook = vi.fn();
       const { card } = renderCard({ seatsAvailable: 0 }, onBook);
 
       const button = within(card).getByRole('button', { name: 'Sold out' });
       expect(button).toBeDisabled();
-      expect(within(card).getAllByText('Sold out')).toHaveLength(1);
+      expect(within(card).getAllByText('Sold out')).toHaveLength(2);
       await userEvent.click(button);
       expect(onBook).not.toHaveBeenCalled();
     });
