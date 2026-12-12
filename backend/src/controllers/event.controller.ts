@@ -7,6 +7,7 @@ export interface EventController {
   create: RequestHandler;
   listUpcoming: RequestHandler;
   update: RequestHandler<{ id: string }>;
+  delete: RequestHandler<{ id: string }>;
 }
 
 /** An event as exposed by the API: ticketPrice is a JSON number instead of a Decimal string. */
@@ -42,6 +43,10 @@ export function createEventController(eventService: EventService): EventControll
     update: async (req, res) => {
       const event = await eventService.update(req.params.id, req.body as UpdateEventInput);
       res.status(200).json({ event: toEventResponse(event) });
+    },
+    delete: async (req, res) => {
+      await eventService.delete(req.params.id);
+      res.status(204).end();
     },
   };
 }

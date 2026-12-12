@@ -10,8 +10,8 @@ import {
 } from '../validators/event.schemas';
 
 /**
- * Creates the events router: `POST /` and `PUT /:id` for admins, `GET /` for any
- * authenticated user. PUT checks the id format before the body.
+ * Creates the events router: `POST /`, `PUT /:id` and `DELETE /:id` for admins, `GET /` for
+ * any authenticated user. PUT checks the id format before the body.
  * Guards are mounted per route, not router-wide: admin-only routes use authenticate then
  * requireAdmin, while read routes use authenticate only. Guards run before id and body
  * validation and before any lookup, so unauthenticated or non-admin callers get 401/403
@@ -35,6 +35,13 @@ export function createEventRouter(
     validateParams(eventIdParamsSchema),
     validate(updateEventSchema),
     controller.update,
+  );
+  router.delete(
+    '/:id',
+    authenticate,
+    requireAdmin,
+    validateParams(eventIdParamsSchema),
+    controller.delete,
   );
   return router;
 }

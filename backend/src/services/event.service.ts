@@ -119,13 +119,16 @@ export class EventService {
   }
 
   /**
-   * Not implemented yet (RED stub).
+   * Deletes an event. (Events with bookings are handled in cycle 44a.)
    *
-   * @param _id - Id of the event to remove.
-   * @returns Never resolves successfully yet.
+   * @param id - Id of the event to remove.
+   * @throws {NotFoundError} NOT_FOUND if no event has that id.
    */
-  delete(_id: string): Promise<void> {
-    return Promise.reject(new Error('Not implemented'));
+  async delete(id: string): Promise<void> {
+    if ((await this.events.findById(id)) === null) {
+      throw eventNotFoundError();
+    }
+    await this.events.delete(id);
   }
 
   /** Throws the dateTime ValidationError unless `dateTime` is strictly after now. */

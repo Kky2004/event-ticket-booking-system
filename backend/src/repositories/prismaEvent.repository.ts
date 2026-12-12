@@ -63,9 +63,19 @@ export class PrismaEventRepository implements EventRepository {
     }
   }
 
-  /** Not implemented yet (RED stub). */
-  delete(_id: string): Promise<void> {
-    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
+  /**
+   * Removes an event.
+   *
+   * @param id - Id of the event to remove.
+   * @throws {NotFoundError} NOT_FOUND if the row does not exist (Prisma P2025), e.g. when it
+   *   was deleted after the service's existence check. Other errors are rethrown.
+   */
+  async delete(id: string): Promise<void> {
+    try {
+      await this.prisma.event.delete({ where: { id } });
+    } catch (error) {
+      throw isRecordNotFound(error) ? eventNotFoundError() : error;
+    }
   }
 }
 
