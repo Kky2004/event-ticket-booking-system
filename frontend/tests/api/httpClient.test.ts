@@ -232,6 +232,32 @@ describe('createHttpClient', () => {
       expect(onUnauthorized).toHaveBeenCalledTimes(1);
     });
 
+    it('leaves a newer session alone: a 401 for a request sent with an older token', async () => {
+      const newer: Session = {
+        ...session,
+        token: makeToken({ sub: 'user-2', exp: 4_102_444_800 }),
+      };
+      const { client, store, onUnauthorized, requests } = setup({ reply: unauthorized });
+      store.load.mockReturnValueOnce(session).mockReturnValue(newer);
+
+      const failure: unknown = await client.get('/bookings/me').catch((error: unknown) => error);
+
+      expect(requests[0]?.authorization).toBe(`Bearer ${TOKEN}`);
+      expect(failure).toMatchObject({ status: 401 });
+      expect(store.clear).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+
+    it('leaves a session made after a request that was sent without a token', async () => {
+      const { client, store, onUnauthorized } = setup({ reply: unauthorized });
+      store.load.mockReturnValueOnce(null).mockReturnValue(session);
+
+      await client.get('/events/search').catch(() => undefined);
+
+      expect(store.clear).not.toHaveBeenCalled();
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+
     it('logs out after a 401 whose body is not the backend format', async () => {
       const { client, store, onUnauthorized } = setup({
         current: session,

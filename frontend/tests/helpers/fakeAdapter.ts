@@ -24,18 +24,22 @@ export type FakeReply = { status: number; data?: unknown } | 'network-error';
  * Creates an axios adapter that records every request and answers with canned replies, so API
  * code is tested without a network or a mocking library.
  *
- * @param reply - The reply for every request, or a function choosing one per request.
+ * @param reply - The reply for every request, or a function choosing one per request (it may
+ *   return a promise, to answer later).
  * @returns The adapter and the list of recorded requests.
  */
 export function createFakeAdapter(
-  reply: FakeReply | ((request: RecordedRequest) => FakeReply) = { status: 200, data: {} },
+  reply: FakeReply | ((request: RecordedRequest) => FakeReply | Promise<FakeReply>) = {
+    status: 200,
+    data: {},
+  },
 ): { adapter: AxiosAdapter; requests: RecordedRequest[] } {
   const requests: RecordedRequest[] = [];
 
-  const adapter: AxiosAdapter = (config: InternalAxiosRequestConfig) => {
+  const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
     const request = record(config);
     requests.push(request);
-    const answer = typeof reply === 'function' ? reply(request) : reply;
+    const answer = typeof reply === 'function' ? await reply(request) : reply;
 
     if (answer === 'network-error') {
       return Promise.reject(new AxiosError('Network Error', AxiosError.ERR_NETWORK, config, {}));

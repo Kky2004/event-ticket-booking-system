@@ -12,8 +12,11 @@ import { createFakeAdapter } from './fakeAdapter';
 import type { FakeReply, RecordedRequest } from './fakeAdapter';
 import { LocationDisplay } from './renderWithProviders';
 
-/** Answers one request of the fake backend; `undefined` means "not handled" (404). */
-export type FakeRoute = (request: RecordedRequest) => FakeReply | undefined;
+/**
+ * Answers one request of the fake backend (now, or later through a promise); `undefined` means
+ * "not handled" (404).
+ */
+export type FakeRoute = (request: RecordedRequest) => FakeReply | Promise<FakeReply> | undefined;
 
 /** What renderRealApp returns. */
 export interface RealAppResult extends RenderResult {
