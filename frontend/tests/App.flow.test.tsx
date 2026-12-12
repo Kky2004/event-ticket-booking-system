@@ -1,5 +1,5 @@
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { configure, getConfig, screen, within } from '@testing-library/react';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeEvent, makeMyBooking } from './helpers/factories';
 import type { FakeRoute } from './helpers/renderRealApp';
 import { isRequest, renderRealApp } from './helpers/renderRealApp';
@@ -45,6 +45,16 @@ async function logIn(user: ReturnType<typeof renderRealApp>['user'], email = 'as
   await user.type(screen.getByLabelText('Password'), 'S3cure!pass');
   await user.click(screen.getByRole('button', { name: /log in/i }));
 }
+
+// The whole app (real client, login form, route changes) is slower than one page; under a full,
+// parallel test run a find* query can need more than the default 1 s.
+const defaultTimeout = getConfig().asyncUtilTimeout;
+beforeAll(() => {
+  configure({ asyncUtilTimeout: 5000 });
+});
+afterAll(() => {
+  configure({ asyncUtilTimeout: defaultTimeout });
+});
 
 describe('the wired app (real API client on a fake network)', () => {
   it('logs in, shows the events, then My Bookings, sending the token', async () => {

@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { configure, getConfig, screen, waitFor, within } from '@testing-library/react';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FakeReply } from './helpers/fakeAdapter';
 import { deferred } from './helpers/deferred';
 import { makeEvent, makeMyBooking } from './helpers/factories';
@@ -67,6 +67,16 @@ async function logInAgain(user: User, email = 'asha@example.com') {
   await user.type(screen.getByLabelText('Password'), 'S3cure!pass');
   await user.click(screen.getByRole('button', { name: /log in/i }));
 }
+
+// The whole app (real client, login form, route changes) is slower than one page; under a full,
+// parallel test run a find* query can need more than the default 1 s.
+const defaultTimeout = getConfig().asyncUtilTimeout;
+beforeAll(() => {
+  configure({ asyncUtilTimeout: 5000 });
+});
+afterAll(() => {
+  configure({ asyncUtilTimeout: defaultTimeout });
+});
 
 describe('a 401 during a page action (session expired)', () => {
   it('booking: logs out, explains it, and after login returns to the same search', async () => {
