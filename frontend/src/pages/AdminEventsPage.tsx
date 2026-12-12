@@ -23,7 +23,8 @@ export function AdminEventsPage(): ReactElement {
   const api = useApi();
   const loadEvents = useCallback(() => api.events.search({}), [api]);
   const { state, retry, refresh } = useLatestRequest<Event[]>(loadEvents);
-  const [creating, setCreating] = useState(false);
+  /** The open form: 'new' for create, an event for edit, null when closed. */
+  const [form, setForm] = useState<Event | 'new' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const dismissToast = useCallback(() => {
     setToast(null);
@@ -31,7 +32,7 @@ export function AdminEventsPage(): ReactElement {
 
   /** After a successful save: close the form, confirm it, and reload the list in place. */
   function handleSaved(message: string): void {
-    setCreating(false);
+    setForm(null);
     setToast(message);
     refresh();
   }
@@ -50,7 +51,7 @@ export function AdminEventsPage(): ReactElement {
         </div>
         <Button
           onClick={() => {
-            setCreating(true);
+            setForm('new');
           }}
         >
           New event
@@ -79,20 +80,22 @@ export function AdminEventsPage(): ReactElement {
           ) : (
             <AdminEventList
               events={state.data}
-              onEdit={doNothing}
+              onEdit={setForm}
               onAddSeats={doNothing}
               onDelete={doNothing}
             />
           ))}
       </div>
-      {creating && (
+      {form !== null && (
         <EventFormDialog
+          event={form === 'new' ? undefined : form}
           onClose={() => {
-            setCreating(false);
+            setForm(null);
           }}
           onSaved={(event) => {
-            handleSaved(`Created ${event.name}.`);
+            handleSaved(form === 'new' ? `Created ${event.name}.` : `Saved ${event.name}.`);
           }}
+          onMissing={refresh}
         />
       )}
       <Toast message={toast} onDismiss={dismissToast} />

@@ -2,12 +2,15 @@ import { useRef, useState } from 'react';
 import type { ReactElement, SubmitEvent } from 'react';
 import { useApi } from '../../api/apiContext';
 import { toApiError } from '../../api/apiError';
+import type { ApiError } from '../../api/apiError';
 import { CATEGORIES } from '../../api/types';
 import type { Event } from '../../api/types';
 import { splitAdminError } from '../../lib/adminErrors';
 import {
   EMPTY_EVENT_FORM,
   EVENT_FORM_FIELDS,
+  changedFields,
+  eventToFormValues,
   toEventInput,
   validateEventForm,
 } from '../../lib/eventForm';
@@ -27,6 +30,8 @@ export interface EventFormDialogProps {
   onClose: () => void;
   /** Called with the saved event after the API accepted it. */
   onSaved: (event: Event) => void;
+  /** Called when the edited event no longer exists (404), so the page can reload. */
+  onMissing: () => void;
 }
 
 const CATEGORY_OPTIONS: readonly SelectOption[] = [
@@ -34,28 +39,61 @@ const CATEGORY_OPTIONS: readonly SelectOption[] = [
   ...CATEGORIES.map((category) => ({ value: category, label: CATEGORY_STYLES[category].label })),
 ];
 
+const MISSING_MESSAGE = 'This event no longer exists. The list has been refreshed.';
+
 /**
- * The event form in a Modal: code, name, venue, category, date and time, price and seats,
- * checked like the backend before it is sent. The submit button is disabled while sending.
- * Server errors go on their fields (EVENT_CODE_TAKEN on Event code); the rest in an alert.
+ * The event form in a Modal, for creating (all fields, seats included) or editing (filled from
+ * the event, no seats; only changed fields are sent and Save is disabled until something
+ * changes). Values are checked like the backend before sending; server errors go on their
+ * fields (EVENT_CODE_TAKEN on Event code) and the rest in an alert. Submit is disabled while
+ * sending.
  *
- * @param props - The close and success handlers.
+ * @param props - The event to edit (if any) and the close, success and 404 handlers.
  * @returns The dialog.
  */
-export function EventFormDialog({ onClose, onSaved }: EventFormDialogProps): ReactElement {
+export function EventFormDialog({
+  event,
+  onClose,
+  onSaved,
+  onMissing,
+}: EventFormDialogProps): ReactElement {
   const api = useApi();
   const firstFieldRef = useRef<HTMLInputElement>(null);
-  const [values, setValues] = useState<EventFormValues>(EMPTY_EVENT_FORM);
+  const [values, setValues] = useState<EventFormValues>(() =>
+    event === undefined ? EMPTY_EVENT_FORM : eventToFormValues(event),
+  );
   const [errors, setErrors] = useState<EventFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const changes = event === undefined ? null : changedFields(event, values);
+  const unchanged = changes !== null && Object.keys(changes).length === 0;
+
+  function check(): EventFormErrors {
+    const found = validateEventForm(values, { now: new Date(), includeSeats: event === undefined });
+    if (changes !== null && changes.dateTime === undefined) {
+      delete found.dateTime;
+    }
+    return found;
+  }
+
+  function showFailure(failure: ApiError): void {
+    if (event !== undefined && failure.status === 404) {
+      setErrors({});
+      setFormError(MISSING_MESSAGE);
+      onMissing();
+      return;
+    }
+    const placed = splitAdminError(failure, EVENT_FORM_FIELDS, { EVENT_CODE_TAKEN: 'eventCode' });
+    setErrors(placed.fieldErrors);
+    setFormError(placed.formError);
+  }
 
   async function handleSubmit(submitEvent: SubmitEvent<HTMLFormElement>): Promise<void> {
     submitEvent.preventDefault();
-    if (pending) {
+    if (pending || unchanged) {
       return;
     }
-    const found = validateEventForm(values, { now: new Date(), includeSeats: true });
+    const found = check();
     setErrors(found);
     if (Object.keys(found).length > 0) {
       return;
@@ -63,13 +101,13 @@ export function EventFormDialog({ onClose, onSaved }: EventFormDialogProps): Rea
     setFormError(null);
     setPending(true);
     try {
-      onSaved(await api.events.create(toEventInput(values)));
+      const saved =
+        event === undefined || changes === null
+          ? await api.events.create(toEventInput(values))
+          : await api.events.update(event.id, changes);
+      onSaved(saved);
     } catch (failure) {
-      const placed = splitAdminError(toApiError(failure), EVENT_FORM_FIELDS, {
-        EVENT_CODE_TAKEN: 'eventCode',
-      });
-      setErrors(placed.fieldErrors);
-      setFormError(placed.formError);
+      showFailure(toApiError(failure));
       setPending(false);
     }
   }
@@ -82,8 +120,21 @@ export function EventFormDialog({ onClose, onSaved }: EventFormDialogProps): Rea
     },
   });
 
+  const editing = event !== undefined;
+  const submitLabel = editing
+    ? pending
+      ? 'Saving…'
+      : 'Save changes'
+    : pending
+      ? 'Creating…'
+      : 'Create event';
+
   return (
-    <Modal title="New event" onClose={onClose} initialFocus={firstFieldRef}>
+    <Modal
+      title={editing ? 'Edit event' : 'New event'}
+      onClose={onClose}
+      initialFocus={firstFieldRef}
+    >
       <form noValidate onSubmit={(submitEvent) => void handleSubmit(submitEvent)}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField
@@ -114,13 +165,19 @@ export function EventFormDialog({ onClose, onSaved }: EventFormDialogProps): Rea
             placeholder="e.g. 499.00"
             {...bind('ticketPrice')}
           />
-          <TextField
-            label="Seats available"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="e.g. 100"
-            {...bind('seatsAvailable')}
-          />
+          {editing ? (
+            <p className="self-end text-sm text-ink-500">
+              Seats change only through Add seats and bookings.
+            </p>
+          ) : (
+            <TextField
+              label="Seats available"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="e.g. 100"
+              {...bind('seatsAvailable')}
+            />
+          )}
         </div>
         {formError !== null && (
           <Alert tone="error" className="mt-5">
@@ -131,8 +188,8 @@ export function EventFormDialog({ onClose, onSaved }: EventFormDialogProps): Rea
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" loading={pending}>
-            {pending ? 'Creating…' : 'Create event'}
+          <Button type="submit" loading={pending} disabled={unchanged}>
+            {submitLabel}
           </Button>
         </div>
       </form>
