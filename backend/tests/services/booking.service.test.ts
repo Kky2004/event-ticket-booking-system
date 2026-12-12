@@ -1,3 +1,4 @@
+import { AppError } from '../../src/errors/AppError';
 import { Prisma } from '../../src/generated/prisma/client';
 import { Category } from '../../src/generated/prisma/enums';
 import type { Clock } from '../../src/lib/clock';
@@ -29,6 +30,42 @@ function setup() {
   const service = new BookingService(bookings, events, clock);
   return { events, bookings, service };
 }
+
+/**
+ * Runs a book expected to fail and returns the rejection reason. If it succeeds instead,
+ * returns a marker string, so the caller's assertions (not this helper) report the failure.
+ */
+async function failedBook(
+  service: BookingService,
+  input: Parameters<BookingService['book']>[0],
+): Promise<unknown> {
+  return service.book(input).then(
+    () => 'book unexpectedly succeeded',
+    (error: unknown) => error,
+  );
+}
+
+/**
+ * Passes a value the type system would refuse as `tickets`. The service is the last line of
+ * defence for values that reach it from untyped input (JSON bodies), so it must reject them.
+ */
+function asTickets(value: unknown): number {
+  return value as number;
+}
+
+const MAX_TICKETS = 2147483647;
+
+const INVALID_TICKETS: readonly (readonly [string, unknown])[] = [
+  ['0', 0],
+  ['-1', -1],
+  ['2.5', 2.5],
+  ['NaN', Number.NaN],
+  ['Infinity', Number.POSITIVE_INFINITY],
+  ['the string "2"', '2'],
+  ['null', null],
+  ['undefined', undefined],
+  ['2147483648 (above the 32-bit Int maximum)', MAX_TICKETS + 1],
+];
 
 describe('BookingService.book', () => {
   it('returns a CONFIRMED booking for the user, event and tickets, booked at the clock time', async () => {
@@ -106,6 +143,98 @@ describe('BookingService.book', () => {
       .catch(() => undefined);
 
     expect(booking?.tickets).toBe(4);
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(0);
+  });
+});
+
+describe('BookingService.book ticket count', () => {
+  describe.each(INVALID_TICKETS)('with tickets = %s', (_label, tickets) => {
+    it('rejects with a 400 INVALID_TICKETS error on tickets', async () => {
+      const { events, service } = setup();
+      const event = await events.create(eventData());
+
+      const error = await failedBook(service, {
+        userId: USER_ID,
+        eventId: event.id,
+        tickets: asTickets(tickets),
+      });
+
+      expect(error).toBeInstanceOf(AppError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        code: 'INVALID_TICKETS',
+        message: 'Tickets must be a whole number from 1 to 2147483647',
+        details: [
+          { path: 'tickets', message: 'Tickets must be a whole number from 1 to 2147483647' },
+        ],
+      });
+    });
+
+    it('never calls repository book', async () => {
+      const { events, bookings, service } = setup();
+      const event = await events.create(eventData());
+      const book = jest.spyOn(bookings, 'book');
+
+      await failedBook(service, {
+        userId: USER_ID,
+        eventId: event.id,
+        tickets: asTickets(tickets),
+      });
+
+      expect(book).not.toHaveBeenCalled();
+    });
+
+    it('leaves seats and bookings unchanged', async () => {
+      const { events, bookings, service } = setup();
+      const event = await events.create(eventData({ seatsAvailable: 10 }));
+
+      await failedBook(service, {
+        userId: USER_ID,
+        eventId: event.id,
+        tickets: asTickets(tickets),
+      });
+
+      expect((await events.findById(event.id))?.seatsAvailable).toBe(10);
+      expect(bookings.bookings).toHaveLength(0);
+    });
+  });
+
+  it('checks tickets before the event lookup: invalid tickets for an unknown event -> 400', async () => {
+    const { events, service } = setup();
+    const findById = jest.spyOn(events, 'findById');
+
+    const error = await failedBook(service, {
+      userId: USER_ID,
+      eventId: 'no-such-event',
+      tickets: 0,
+    });
+
+    expect(error).toMatchObject({ statusCode: 400, code: 'INVALID_TICKETS' });
+    expect(findById).not.toHaveBeenCalled();
+  });
+
+  it('accepts the smallest valid count, 1', async () => {
+    const { events, service } = setup();
+    const event = await events.create(eventData({ seatsAvailable: 10 }));
+
+    const booking = await service
+      .book({ userId: USER_ID, eventId: event.id, tickets: 1 })
+      .catch(() => undefined);
+
+    expect(booking?.tickets).toBe(1);
+    expect((await events.findById(event.id))?.seatsAvailable).toBe(9);
+  });
+
+  it('accepts the largest valid count, 2147483647, with an exact totalPrice', async () => {
+    const { events, service } = setup();
+    const event = await events.create(eventData({ seatsAvailable: MAX_TICKETS }));
+
+    const booking = await service
+      .book({ userId: USER_ID, eventId: event.id, tickets: MAX_TICKETS })
+      .catch(() => undefined);
+
+    expect(booking?.tickets).toBe(MAX_TICKETS);
+    expect(booking?.totalPrice.equals(new Prisma.Decimal('42928198103.53'))).toBe(true);
     expect((await events.findById(event.id))?.seatsAvailable).toBe(0);
   });
 });
