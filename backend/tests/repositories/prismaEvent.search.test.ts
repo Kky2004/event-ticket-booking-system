@@ -1,3 +1,4 @@
+import { Prisma } from '../../src/generated/prisma/client';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { Category } from '../../src/generated/prisma/enums';
 import type { EventSearchFilters } from '../../src/repositories/event.repository';
@@ -331,5 +332,124 @@ describe('PrismaEventRepository.search by date range (test database)', () => {
     await store('LATER', at(30));
 
     expect(await searchedCodes({ from: at(10), to: at(20) })).toEqual([]);
+  });
+});
+
+describe('PrismaEventRepository.search by price range (test database)', () => {
+  const decimal = (value: string) => new Prisma.Decimal(value);
+  let prisma: PrismaClient;
+  let repository: PrismaEventRepository;
+  let offsetSeconds = 0;
+
+  beforeAll(() => {
+    prisma = createTestPrismaClient();
+    repository = new PrismaEventRepository(prisma);
+  });
+
+  beforeEach(async () => {
+    await resetDb(prisma);
+    offsetSeconds = 0;
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  /** Inserts an event after AFTER; each call is one second later than the previous one. */
+  async function store(eventCode: string, price: string, name = 'Some Event'): Promise<void> {
+    offsetSeconds += 1;
+    await makeEvent(prisma, {
+      eventCode,
+      name,
+      ticketPrice: decimal(price),
+      dateTime: new Date(AFTER.getTime() + offsetSeconds * SECOND_MS),
+    });
+  }
+
+  /** FREE 0, BELOW-MIN 19.98, AT-MIN 19.99, INSIDE 25.00, AT-MAX 49.99, ABOVE-MAX 50.00. */
+  async function storePriced(): Promise<void> {
+    await store('FREE', '0');
+    await store('BELOW-MIN', '19.98');
+    await store('AT-MIN', '19.99');
+    await store('INSIDE', '25.00');
+    await store('AT-MAX', '49.99');
+    await store('ABOVE-MAX', '50.00');
+  }
+
+  async function searchedCodes(filters: EventSearchFilters): Promise<string[] | undefined> {
+    const found = await repository.search(filters, AFTER).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  it('includes rows priced exactly at minPrice and maxPrice', async () => {
+    await storePriced();
+
+    expect(await searchedCodes({ minPrice: decimal('19.99'), maxPrice: decimal('49.99') })).toEqual(
+      ['AT-MIN', 'INSIDE', 'AT-MAX'],
+    );
+  });
+
+  it('applies minPrice alone', async () => {
+    await storePriced();
+
+    expect(await searchedCodes({ minPrice: decimal('19.99') })).toEqual([
+      'AT-MIN',
+      'INSIDE',
+      'AT-MAX',
+      'ABOVE-MAX',
+    ]);
+  });
+
+  it('applies maxPrice alone', async () => {
+    await storePriced();
+
+    expect(await searchedCodes({ maxPrice: decimal('19.99') })).toEqual([
+      'FREE',
+      'BELOW-MIN',
+      'AT-MIN',
+    ]);
+  });
+
+  it('matches only that price when minPrice equals maxPrice', async () => {
+    await storePriced();
+
+    expect(await searchedCodes({ minPrice: decimal('19.99'), maxPrice: decimal('19.99') })).toEqual(
+      ['AT-MIN'],
+    );
+  });
+
+  it('finds free rows with maxPrice 0', async () => {
+    await storePriced();
+
+    expect(await searchedCodes({ maxPrice: decimal('0') })).toEqual(['FREE']);
+  });
+
+  it('still excludes rows that are not after `after`', async () => {
+    await makeEvent(prisma, {
+      eventCode: 'AT-AFTER',
+      ticketPrice: decimal('25.00'),
+      dateTime: new Date(AFTER),
+    });
+    await store('LATER', '25.00');
+
+    expect(await searchedCodes({ minPrice: decimal('20'), maxPrice: decimal('30') })).toEqual([
+      'LATER',
+    ]);
+  });
+
+  it('combines the price range with name (AND)', async () => {
+    await store('ROCK-IN', '25.00', 'Rock Night');
+    await store('JAZZ-IN', '25.00', 'Jazz Evening');
+    await store('ROCK-OUT', '99.00', 'Rock Late');
+
+    expect(
+      await searchedCodes({ minPrice: decimal('20'), maxPrice: decimal('30'), name: 'rock' }),
+    ).toEqual(['ROCK-IN']);
+  });
+
+  it('returns an empty list when no price is in the range', async () => {
+    await storePriced();
+
+    expect(await searchedCodes({ minPrice: decimal('60'), maxPrice: decimal('70') })).toEqual([]);
   });
 });

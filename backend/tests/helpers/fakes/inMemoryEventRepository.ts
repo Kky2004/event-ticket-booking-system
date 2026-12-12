@@ -31,7 +31,8 @@ export class InMemoryEventRepository implements EventRepository {
    * Same contract as the Prisma search: upcoming events, sorted, narrowed by every given
    * filter. name and venue are case-insensitive substring matches with no wildcards; category
    * is an exact match; from and to are inclusive bounds on dateTime, on top of the strict
-   * "after" cutoff.
+   * "after" cutoff; minPrice and maxPrice are inclusive bounds on ticketPrice, compared as
+   * Decimals.
    */
   search(filters: EventSearchFilters, after: Date): Promise<Event[]> {
     const matches = this.upcomingSorted(after).filter(
@@ -40,7 +41,9 @@ export class InMemoryEventRepository implements EventRepository {
         containsIgnoringCase(event.venue, filters.venue) &&
         (filters.category === undefined || event.category === filters.category) &&
         (filters.from === undefined || event.dateTime.getTime() >= filters.from.getTime()) &&
-        (filters.to === undefined || event.dateTime.getTime() <= filters.to.getTime()),
+        (filters.to === undefined || event.dateTime.getTime() <= filters.to.getTime()) &&
+        (filters.minPrice === undefined || event.ticketPrice.gte(filters.minPrice)) &&
+        (filters.maxPrice === undefined || event.ticketPrice.lte(filters.maxPrice)),
     );
     return Promise.resolve(matches);
   }

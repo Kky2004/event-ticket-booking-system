@@ -30,6 +30,10 @@ export interface EventSearchFilters {
   from?: Date;
   /** Latest dateTime, inclusive. */
   to?: Date;
+  /** Lowest ticketPrice, inclusive (exact Decimal). */
+  minPrice?: Prisma.Decimal;
+  /** Highest ticketPrice, inclusive (exact Decimal). */
+  maxPrice?: Prisma.Decimal;
 }
 
 /** Persistence operations the event service needs. */

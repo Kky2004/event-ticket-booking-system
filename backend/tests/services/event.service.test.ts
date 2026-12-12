@@ -859,3 +859,140 @@ describe('EventService.search by date range', () => {
     expect(searchSpy).toHaveBeenCalledWith({ from: at(1), to: at(2) }, NOW);
   });
 });
+
+describe('EventService.search by price range', () => {
+  const decimal = (value: string) => new Prisma.Decimal(value);
+  let minutes = 0;
+
+  /** Stores an upcoming event; each call is one minute later, so results keep insertion order. */
+  async function store(
+    events: InMemoryEventRepository,
+    eventCode: string,
+    price: string,
+    category: Category = Category.CONCERT,
+    dateTime?: Date,
+  ): Promise<void> {
+    minutes += 1;
+    await events.create({
+      ...input,
+      eventCode,
+      category,
+      dateTime: dateTime ?? new Date(Date.UTC(2027, 2, 1, 10, minutes)),
+      ticketPrice: decimal(price),
+    });
+  }
+
+  /** FREE 0, BELOW-MIN 19.98, AT-MIN 19.99, INSIDE 25.00, AT-MAX 49.99, ABOVE-MAX 50.00. */
+  async function storePriced(events: InMemoryEventRepository): Promise<void> {
+    await store(events, 'FREE', '0');
+    await store(events, 'BELOW-MIN', '19.98');
+    await store(events, 'AT-MIN', '19.99');
+    await store(events, 'INSIDE', '25.00');
+    await store(events, 'AT-MAX', '49.99');
+    await store(events, 'ABOVE-MAX', '50.00');
+  }
+
+  async function searchedCodes(
+    service: EventService,
+    filters: EventSearchFilters,
+  ): Promise<string[] | undefined> {
+    const found = await service.search(filters).catch(() => undefined);
+    return found?.map((event) => event.eventCode);
+  }
+
+  beforeEach(() => {
+    minutes = 0;
+  });
+
+  it('includes events priced exactly at minPrice and maxPrice', async () => {
+    const { events, service } = setup();
+    await storePriced(events);
+
+    expect(
+      await searchedCodes(service, { minPrice: decimal('19.99'), maxPrice: decimal('49.99') }),
+    ).toEqual(['AT-MIN', 'INSIDE', 'AT-MAX']);
+  });
+
+  it('applies minPrice alone', async () => {
+    const { events, service } = setup();
+    await storePriced(events);
+
+    expect(await searchedCodes(service, { minPrice: decimal('19.99') })).toEqual([
+      'AT-MIN',
+      'INSIDE',
+      'AT-MAX',
+      'ABOVE-MAX',
+    ]);
+  });
+
+  it('applies maxPrice alone', async () => {
+    const { events, service } = setup();
+    await storePriced(events);
+
+    expect(await searchedCodes(service, { maxPrice: decimal('19.99') })).toEqual([
+      'FREE',
+      'BELOW-MIN',
+      'AT-MIN',
+    ]);
+  });
+
+  it('matches only that price when minPrice equals maxPrice', async () => {
+    const { events, service } = setup();
+    await storePriced(events);
+
+    expect(
+      await searchedCodes(service, { minPrice: decimal('19.99'), maxPrice: decimal('19.99') }),
+    ).toEqual(['AT-MIN']);
+  });
+
+  it('finds free events with maxPrice 0', async () => {
+    const { events, service } = setup();
+    await storePriced(events);
+
+    expect(await searchedCodes(service, { maxPrice: decimal('0') })).toEqual(['FREE']);
+  });
+
+  it('still excludes events that are not upcoming', async () => {
+    const { events, service } = setup();
+    await store(events, 'PAST', '25.00', Category.CONCERT, new Date(NOW.getTime() - 1000));
+    await store(events, 'UPCOMING', '25.00');
+
+    expect(
+      await searchedCodes(service, { minPrice: decimal('20'), maxPrice: decimal('30') }),
+    ).toEqual(['UPCOMING']);
+  });
+
+  it('combines the price range with category (AND)', async () => {
+    const { events, service } = setup();
+    await store(events, 'CONCERT-IN', '25.00', Category.CONCERT);
+    await store(events, 'SPORTS-IN', '25.00', Category.SPORTS);
+    await store(events, 'CONCERT-OUT', '99.00', Category.CONCERT);
+
+    expect(
+      await searchedCodes(service, {
+        minPrice: decimal('20'),
+        maxPrice: decimal('30'),
+        category: Category.CONCERT,
+      }),
+    ).toEqual(['CONCERT-IN']);
+  });
+
+  it('returns an empty list when no price is in the range', async () => {
+    const { events, service } = setup();
+    await storePriced(events);
+
+    expect(
+      await searchedCodes(service, { minPrice: decimal('60'), maxPrice: decimal('70') }),
+    ).toEqual([]);
+  });
+
+  it('passes the price range to the repository with the injected clock time', async () => {
+    const { events, service } = setup();
+    const searchSpy = jest.spyOn(events, 'search');
+    const filters = { minPrice: decimal('1.50'), maxPrice: decimal('2') };
+
+    await service.search(filters).catch(() => undefined);
+
+    expect(searchSpy).toHaveBeenCalledWith(filters, NOW);
+  });
+});
