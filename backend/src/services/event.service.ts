@@ -1,8 +1,13 @@
-import { eventDateNotInFutureError } from '../errors/domainErrors';
+import {
+  emptyEventCodeError,
+  eventCodeTakenError,
+  eventDateNotInFutureError,
+} from '../errors/domainErrors';
 import { Prisma, type Event } from '../generated/prisma/client';
 import type { Category } from '../generated/prisma/enums';
 import type { Clock } from '../lib/clock';
 import type { EventRepository } from '../repositories/event.repository';
+import { normalizeEventCode } from '../utils/normalizeEventCode';
 
 /** Input for creating an event. The price is a decimal string or Decimal, never a JS float. */
 export interface CreateEventInput {
@@ -27,16 +32,32 @@ export class EventService {
   ) {}
 
   /**
-   * Creates an event that takes place in the future.
+   * Creates an event that takes place in the future and has a code no other event uses.
+   * The code is normalised (trimmed, uppercased) before the uniqueness check and storage.
+   * Input checks run before any lookup, so a request that is both invalid and a duplicate
+   * gets the 400, not the 409.
    *
    * @param input - The new event's fields; ticketPrice is converted to a Prisma.Decimal.
    * @returns The stored event.
-   * @throws {ValidationError} VALIDATION_ERROR on `dateTime` if it is not after the current time.
+   * @throws {ValidationError} VALIDATION_ERROR on `eventCode` if it is empty after trimming,
+   *   or on `dateTime` if it is not after the current time.
+   * @throws {ConflictError} EVENT_CODE_TAKEN if another event already has that code.
    */
   async create(input: CreateEventInput): Promise<Event> {
+    const eventCode = normalizeEventCode(input.eventCode);
+    if (eventCode === '') {
+      throw emptyEventCodeError();
+    }
     if (input.dateTime.getTime() <= this.clock.now().getTime()) {
       throw eventDateNotInFutureError();
     }
-    return this.events.create({ ...input, ticketPrice: new Prisma.Decimal(input.ticketPrice) });
+    if (await this.events.findByCode(eventCode)) {
+      throw eventCodeTakenError();
+    }
+    return this.events.create({
+      ...input,
+      eventCode,
+      ticketPrice: new Prisma.Decimal(input.ticketPrice),
+    });
   }
 }

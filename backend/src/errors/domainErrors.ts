@@ -12,6 +12,25 @@ export function eventDateNotInFutureError(): ValidationError {
 }
 
 /**
+ * The error for an event code that is empty after normalisation.
+ *
+ * @returns A 400 ValidationError with a detail on `eventCode`.
+ */
+export function emptyEventCodeError(): ValidationError {
+  return new ValidationError([{ path: 'eventCode', message: 'Event code must not be empty' }]);
+}
+
+/**
+ * The error for an event code that another event already uses. Shared by the service
+ * check and the repository's unique-constraint mapping so both respond identically.
+ *
+ * @returns A 409 ConflictError with code EVENT_CODE_TAKEN.
+ */
+export function eventCodeTakenError(): ConflictError {
+  return new ConflictError('EVENT_CODE_TAKEN', 'An event with this event code already exists');
+}
+
+/**
  * The error for registering an email that already has an account. Shared by the service
  * check and the repository's unique-constraint mapping so both respond identically.
  *
