@@ -1,5 +1,7 @@
+import { ConflictError } from '../errors/httpErrors';
 import type { User } from '../generated/prisma/client';
 import type { UserRepository } from '../repositories/user.repository';
+import { normalizeEmail } from '../utils/normalizeEmail';
 import type { PasswordHasher } from './security/passwordHasher';
 
 /** Input for registering a new account. */
@@ -25,13 +27,19 @@ export class AuthService {
 
   /**
    * Registers a new user, storing only a hash of their password.
+   * The email is normalised (trimmed, lowercased) before the uniqueness check and storage.
    *
    * @param input - The new user's email, name and plain-text password.
    * @returns The created user without the password hash.
+   * @throws {ConflictError} EMAIL_TAKEN if a user with that email already exists.
    */
   async register(input: RegisterInput): Promise<PublicUser> {
+    const email = normalizeEmail(input.email);
+    if (await this.users.findByEmail(email)) {
+      throw new ConflictError('EMAIL_TAKEN', 'An account with this email already exists');
+    }
     const passwordHash = await this.passwordHasher.hash(input.password);
-    const user = await this.users.create({ email: input.email, name: input.name, passwordHash });
+    const user = await this.users.create({ email, name: input.name, passwordHash });
     return toPublicUser(user);
   }
 }
