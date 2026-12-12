@@ -92,8 +92,8 @@ export class BookingService {
    * Clock's now, and its tickets go back to the event's seatsAvailable, in one atomic
    * repository call. tickets and totalPrice are kept. Checks run in this order: the booking
    * exists (404), the caller made it (403; admins too, and also for an already cancelled
-   * booking, so non-owners learn nothing about its state). (Started event: cycle 42;
-   * already cancelled: cycle 43.)
+   * booking, so non-owners learn nothing about its state), the event has not started (400;
+   * "started" means dateTime at or before now, as for booking). (Already cancelled: cycle 43.)
    *
    * @param userId - The caller; only the user who made the booking may cancel it.
    * @param bookingId - Id of the booking to cancel.
@@ -101,6 +101,7 @@ export class BookingService {
    * @throws {NotFoundError} NOT_FOUND "Booking not found" if no booking has that id, when
    *   read or at write time.
    * @throws {ForbiddenError} NOT_BOOKING_OWNER if the caller did not make the booking.
+   * @throws {BadRequestError} EVENT_ALREADY_STARTED if the booking's event has started.
    */
   async cancel(userId: string, bookingId: string): Promise<Booking> {
     const booking = await this.bookings.findById(bookingId);
@@ -110,7 +111,16 @@ export class BookingService {
     if (booking.userId !== userId) {
       throw notBookingOwnerError();
     }
-    return this.bookings.cancel(bookingId, this.clock.now());
+    const event = await this.events.findById(booking.eventId);
+    if (event === null) {
+      // Unreachable while Booking.event is a Restrict foreign key; required by the types.
+      throw eventNotFoundError();
+    }
+    const now = this.clock.now();
+    if (event.dateTime.getTime() <= now.getTime()) {
+      throw eventAlreadyStartedError();
+    }
+    return this.bookings.cancel(bookingId, now);
   }
 }
 
