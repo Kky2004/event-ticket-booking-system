@@ -767,4 +767,27 @@ Lines        : 98.8% ( 990/1002 )
 
 ## My AI Usage
 
-TODO: written by the author.
+### Tools used
+- **Claude Code** (Anthropic): wrote most of the backend and frontend code and tests, one TDD cycle at a time.
+- **Claude in claude.ai (chat)**: used as a planning and review partner. It helped me set up the workflow, review Claude Code's plans and commit summaries, decide whether to approve each cycle, and write the prompts I gave Claude Code.
+
+### How I used them
+1. **Rules first.** Before any code, I wrote a `CLAUDE.md` with the strict Red-Green-Refactor workflow, the commit message format, and the business rules from the assessment. Claude Code read it in every session.
+2. **Plan before code.** Claude Code produced a backend plan (folder layout, Prisma schema, about 48 small TDD cycles). I reviewed it before approving and asked for changes: pin exact Prisma versions, use `Decimal` for all money maths, move "delete an event with bookings" after the booking cycles, skip Docker, and stop for my approval after each completed cycle. The same process was used for a separate frontend plan.
+3. **One cycle at a time.** Each cycle had a `test:` commit (failing tests, run to show they fail) and a `feat:` commit, with `refactor:` commits where useful. I read each summary and checked the commit log before approving the next cycle. Every AI-assisted commit has a `Co-authored-by` trailer.
+4. **Checking AI claims.** For database behaviour I asked Claude Code to confirm in a real run instead of trusting its memory, for example the exact error Prisma 7 throws for duplicate keys and foreign-key violations. For concurrency rules (last seats, duplicate emails and event codes, double cancel, add seats) I asked for tests that force a real race, plus mutation checks: temporarily break the code, confirm the tests fail, restore it.
+5. **Design decisions by me.** I chose the stack, the colour palette, the admin-only area (admins land on the admin page and don't use the user pages), the app name, and what to leave out (pagination, rate limiting, refresh tokens, CORS), and I recorded these as known limitations.
+6. **Transcripts.** All Claude Code session files and the claude.ai planning chat are in `prompts/` exactly as exported, with only credentials redacted. [If you added a share link, mention it here.]
+
+### Where the AI got things wrong, and what I did
+- **Seed script:** the first version overwrote an existing `admin@example.com` account's role and password, which I had told it not to do. I asked for a test-first redo that only creates what is missing.
+- **Tests that could never pass:** several tests it wrote were wrong (a timer assertion, an element role clash, a helper that overwrote the event name). Each was fixed in its own `test:` commit before the implementation, so no GREEN commit contains test changes.
+- **Races that didn't race:** early concurrency tests often passed without the requests ever overlapping. I had them rewritten with a barrier so only the database constraint decides the winner, and confirmed they fail when the protection is removed.
+- **Early passes and miscounts:** some "failing" tests already passed and a few commit messages had wrong counts. I asked for these to be explained in the commit messages or corrected before pushing.
+- **Late 401 bug:** a slow request returning 401 after a re-login could log out the new session; it was found during the frontend wrap-up and fixed test-first.
+
+### Reflection
+AI made me much faster, especially on repetitive parts such as validation, error mapping and test setup, and the small-cycle workflow kept the history readable. The main lesson is that the AI is confident even when it is wrong, so passing tests were not enough: I needed real runs against the database, mutation checks and a browser check of the UI. It also tended to produce tests that pass early, which only the RED step exposes. The design decisions and the final judgement on every cycle stayed mine, and I can explain each part of the code. If I did it again, I would write the wiring and a browser check into the plan earlier, and I would add backend CORS and pagination from the start.
+
+### Results
+- Backend: [719] tests, [98.6]% line coverage. Frontend: [597] tests, [98.8]% line coverage. (Update these numbers from your last test runs.)
