@@ -1,5 +1,7 @@
-import type { AxiosAdapter, AxiosInstance } from 'axios';
+import axios from 'axios';
+import type { AxiosAdapter, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import type { TokenStorage } from '../auth/tokenStorage';
+import { toApiError } from './apiError';
 
 /** Where the API lives when VITE_API_BASE_URL is not set (Vite proxies it in development). */
 export const DEFAULT_API_BASE_URL = '/api';
@@ -27,6 +29,49 @@ export interface HttpClientOptions {
  * @param options - Base URL, session access, the 401 callback and an optional adapter.
  * @returns The configured axios instance.
  */
-export function createHttpClient(_options: HttpClientOptions): AxiosInstance {
-  throw new Error('Not implemented');
+export function createHttpClient(options: HttpClientOptions): AxiosInstance {
+  const baseURL = options.baseURL ?? configuredBaseUrl();
+  const client = axios.create({ baseURL, timeout: REQUEST_TIMEOUT_MS });
+  if (options.adapter !== undefined) {
+    client.defaults.adapter = options.adapter;
+  }
+
+  client.interceptors.request.use((config) => {
+    const token = options.session.load()?.token;
+    if (token !== undefined && isApiRequest(client, config, baseURL)) {
+      config.headers.set('Authorization', `Bearer ${token}`);
+    }
+    return config;
+  });
+
+  client.interceptors.response.use(undefined, (error: unknown) =>
+    Promise.reject(toApiError(error)),
+  );
+
+  return client;
+}
+
+/** VITE_API_BASE_URL if set and not empty, else the default. */
+function configuredBaseUrl(): string {
+  const fromEnv: unknown = import.meta.env.VITE_API_BASE_URL;
+  return typeof fromEnv === 'string' && fromEnv !== '' ? fromEnv : DEFAULT_API_BASE_URL;
+}
+
+/**
+ * Whether a request goes to the API: same origin as the base URL and a path equal to or under
+ * the base path, after resolving `..` segments. Anything else must not receive the token.
+ */
+function isApiRequest(
+  client: AxiosInstance,
+  config: InternalAxiosRequestConfig,
+  baseURL: string,
+): boolean {
+  const here = window.location.href;
+  const target = new URL(client.getUri(config), here);
+  const base = new URL(baseURL, here);
+  const basePath = base.pathname.replace(/\/+$/, '');
+  return (
+    target.origin === base.origin &&
+    (target.pathname === basePath || target.pathname.startsWith(`${basePath}/`))
+  );
 }
