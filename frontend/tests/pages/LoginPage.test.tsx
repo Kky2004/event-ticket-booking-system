@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError, NETWORK_ERROR, NETWORK_ERROR_MESSAGE } from '../../src/api/apiError';
 import type { LoginResult } from '../../src/api/types';
 import { LoginPage } from '../../src/pages/LoginPage';
 import { makeSession } from '../helpers/sessions';
@@ -232,6 +233,153 @@ describe('LoginPage', () => {
 
       finish(makeSession());
       expect(await screen.findByRole('heading', { name: 'Events page' })).toBeInTheDocument();
+    });
+  });
+
+  describe('errors from the API', () => {
+    async function submitValid(user: ReturnType<typeof renderLogin>['user'], password = PASSWORD) {
+      await user.type(emailField(), 'asha@example.com');
+      await user.type(passwordField(), password);
+      await user.click(submitButton());
+    }
+
+    it('shows INVALID_CREDENTIALS in an alert, empties the password and stays on the page', async () => {
+      const { user, api } = renderLogin();
+      api.auth.login.mockRejectedValue(
+        new ApiError({
+          status: 401,
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid email or password',
+        }),
+      );
+
+      await submitValid(user);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password');
+      expect(passwordField()).toHaveValue('');
+      expect(emailField()).toHaveValue('asha@example.com');
+      expect(submitButton()).toBeEnabled();
+      expect(currentLocation()).toBe('/login');
+    });
+
+    it('shows a network error in an alert', async () => {
+      const { user, api } = renderLogin();
+      api.auth.login.mockRejectedValue(
+        new ApiError({ status: null, code: NETWORK_ERROR, message: NETWORK_ERROR_MESSAGE }),
+      );
+
+      await submitValid(user);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(NETWORK_ERROR_MESSAGE);
+    });
+
+    it('shows VALIDATION_ERROR details on their fields, without an alert', async () => {
+      const { user, api } = renderLogin();
+      api.auth.login.mockRejectedValue(
+        new ApiError({
+          status: 400,
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid request',
+          details: [{ path: 'email', message: 'Email is not allowed here' }],
+        }),
+      );
+
+      await submitValid(user);
+
+      expect(await screen.findByText('Email is not allowed here')).toBeInTheDocument();
+      expect(emailField()).toHaveAccessibleDescription('Email is not allowed here');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows details that belong to no field in the alert', async () => {
+      const { user, api } = renderLogin();
+      api.auth.login.mockRejectedValue(
+        new ApiError({
+          status: 400,
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid request',
+          details: [{ path: 'body', message: 'Body must be a JSON object' }],
+        }),
+      );
+
+      await submitValid(user);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Body must be a JSON object');
+    });
+
+    it('shows a generic message for an unexpected failure, never its own text', async () => {
+      const { user, api } = renderLogin();
+      api.auth.login.mockRejectedValue(new TypeError('x is undefined at LoginPage.tsx:42'));
+
+      await submitValid(user);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent('Something went wrong. Please try again.');
+      expect(alert).not.toHaveTextContent('LoginPage.tsx');
+    });
+
+    it('removes the old alert when the form is submitted again', async () => {
+      const { user, api } = renderLogin();
+      api.auth.login
+        .mockRejectedValueOnce(
+          new ApiError({
+            status: 401,
+            code: 'INVALID_CREDENTIALS',
+            message: 'Invalid email or password',
+          }),
+        )
+        .mockReturnValueOnce(new Promise<LoginResult>(() => undefined));
+      await submitValid(user);
+      await screen.findByRole('alert');
+
+      await user.type(passwordField(), PASSWORD);
+      await user.click(submitButton());
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('never shows the password in the page, the URL or the console', async () => {
+      const secret = 'Sup3r-Secret-Value!';
+      const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+        vi.spyOn(console, method).mockImplementation(() => undefined),
+      );
+      const { user, api } = renderLogin();
+      api.auth.login.mockRejectedValue(
+        new ApiError({
+          status: 401,
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid email or password',
+        }),
+      );
+
+      await submitValid(user, secret);
+      await screen.findByRole('alert');
+
+      expect(document.body.textContent).not.toContain(secret);
+      expect(currentLocation()).not.toContain(secret);
+      for (const spy of spies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+    });
+  });
+
+  describe('session expired notice', () => {
+    it('explains that the session expired when state.reason is expired', () => {
+      renderLogin({ route: { pathname: '/login', state: { reason: 'expired' } } });
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Your session has expired. Please log in again.',
+      );
+    });
+
+    it.each([
+      ['no state', undefined],
+      ['another reason', { reason: 'logout' }],
+      ['state that is not an object', 'expired'],
+    ])('shows no notice with %s', (_label, state) => {
+      renderLogin({ route: { pathname: '/login', state } });
+
+      expect(screen.queryByText(/session has expired/i)).not.toBeInTheDocument();
     });
   });
 });
