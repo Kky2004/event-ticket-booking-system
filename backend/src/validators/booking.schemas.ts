@@ -11,3 +11,8 @@ export const bookTicketsSchema = z.object({ tickets: z.unknown().optional() }, b
 
 /** The parsed body of POST /api/events/:id/book. */
 export type BookTicketsBody = z.infer<typeof bookTicketsSchema>;
+
+/** Route params of /api/bookings/:id/cancel. */
+export const bookingIdParamsSchema = z.object({
+  id: z.uuid({ error: 'Booking id must be a valid UUID' }),
+});

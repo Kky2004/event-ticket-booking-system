@@ -1,9 +1,12 @@
 import {
+  bookingAlreadyCancelledError,
+  bookingNotFoundError,
   eventNotFoundError,
   insufficientSeatsError,
   unauthenticatedError,
 } from '../errors/domainErrors';
 import type { Booking, PrismaClient } from '../generated/prisma/client';
+import { BookingStatus } from '../generated/prisma/enums';
 import type { BookingRepository, BookingWithEvent, NewBooking } from './booking.repository';
 import { isForeignKeyViolationOn } from './prismaErrors';
 
@@ -65,24 +68,40 @@ export class PrismaBookingRepository implements BookingRepository {
     });
   }
 
-  /**
-   * Not implemented yet (RED stub; the Prisma version comes with cycle 44).
-   *
-   * @param _id - Booking id to look up.
-   * @returns Never resolves successfully yet.
-   */
-  findById(_id: string): Promise<Booking | null> {
-    return Promise.reject(new Error('Not implemented'));
+  /** @inheritdoc */
+  findById(id: string): Promise<Booking | null> {
+    return this.prisma.booking.findUnique({ where: { id } });
   }
 
   /**
-   * Not implemented yet (RED stub; the Prisma version comes with cycle 44).
+   * Cancels a booking and returns its seats in one transaction. The status change is a
+   * conditional update (`status = CONFIRMED`), so of two concurrent cancels only one can
+   * match; the seats are incremented only when it did, so they are returned exactly once.
+   * If it matches no row, nothing is written and the booking is looked up to tell a missing
+   * booking from an already cancelled one.
    *
-   * @param _bookingId - Id of the booking to cancel.
-   * @param _cancelledAt - When it was cancelled.
-   * @returns Never resolves successfully yet.
+   * @param bookingId - Id of the booking to cancel.
+   * @param cancelledAt - When it was cancelled.
+   * @returns The updated booking.
+   * @throws {NotFoundError} NOT_FOUND "Booking not found" if the booking does not exist.
+   * @throws {ConflictError} BOOKING_ALREADY_CANCELLED if it is already cancelled.
    */
-  cancel(_bookingId: string, _cancelledAt: Date): Promise<Booking> {
-    return Promise.reject(new Error('Not implemented'));
+  cancel(bookingId: string, cancelledAt: Date): Promise<Booking> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.booking.updateMany({
+        where: { id: bookingId, status: BookingStatus.CONFIRMED },
+        data: { status: BookingStatus.CANCELLED, cancelledAt },
+      });
+      if (count === 0) {
+        const existing = await tx.booking.findUnique({ where: { id: bookingId } });
+        throw existing === null ? bookingNotFoundError() : bookingAlreadyCancelledError();
+      }
+      const cancelled = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
+      await tx.event.update({
+        where: { id: cancelled.eventId },
+        data: { seatsAvailable: { increment: cancelled.tickets } },
+      });
+      return cancelled;
+    });
   }
 }

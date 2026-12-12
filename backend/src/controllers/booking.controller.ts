@@ -9,6 +9,7 @@ import type { BookTicketsBody } from '../validators/booking.schemas';
 export interface BookingController {
   book: RequestHandler<{ id: string }>;
   listMine: RequestHandler;
+  cancel: RequestHandler<{ id: string }>;
 }
 
 /** A booking as exposed by the API: totalPrice is a JSON number instead of a Decimal string. */
@@ -87,6 +88,13 @@ export function createBookingController(bookingService: BookingService): Booking
       }
       const bookings = await bookingService.listForUser(req.user.id);
       res.status(200).json({ bookings: bookings.map(toMyBookingResponse) });
+    },
+    cancel: async (req, res) => {
+      if (req.user === undefined) {
+        throw unauthenticatedError();
+      }
+      const booking = await bookingService.cancel(req.user.id, req.params.id);
+      res.status(200).json({ booking: toBookingResponse(booking) });
     },
   };
 }
