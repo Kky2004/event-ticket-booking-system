@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens (fixed in F0.1; later cycles only tune them).
+ * - ink: slate-based neutrals for text, borders and surfaces
+ * - brand: deep indigo-violet for primary actions and links
+ * - accent / warning: warm amber ("Only N left", highlights)
+ * - success: emerald; danger: rose
+ * - category-*: one colour per event category (badge + card stripe)
+ * - fonts: Bricolage Grotesque (display) + Inter (body), self-hosted
+ */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Inter Variable', ui-sans-serif, sans-serif;
+
+  --color-ink-50: #f8fafc;
+  --color-ink-100: #f1f5f9;
+  --color-ink-200: #e2e8f0;
+  --color-ink-300: #cbd5e1;
+  --color-ink-400: #94a3b8;
+  --color-ink-500: #64748b;
+  --color-ink-600: #475569;
+  --color-ink-700: #334155;
+  --color-ink-800: #1e293b;
+  --color-ink-900: #0f172a;
+  --color-ink-950: #020617;
+
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+
+  --color-accent-50: #fffbeb;
+  --color-accent-100: #fef3c7;
+  --color-accent-500: #f59e0b;
+  --color-accent-600: #d97706;
+  --color-accent-700: #b45309;
+
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-600: #d97706;
+  --color-warning-700: #b45309;
+
+  --color-success-50: #ecfdf5;
+  --color-success-100: #d1fae5;
+  --color-success-600: #059669;
+  --color-success-700: #047857;
+
+  --color-danger-50: #fff1f2;
+  --color-danger-100: #ffe4e6;
+  --color-danger-500: #f43f5e;
+  --color-danger-600: #e11d48;
+  --color-danger-700: #be123c;
+
+  --color-category-concert: #7c3aed;
+  --color-category-concert-soft: #f5f3ff;
+  --color-category-conference: #0284c7;
+  --color-category-conference-soft: #f0f9ff;
+  --color-category-sports: #059669;
+  --color-category-sports-soft: #ecfdf5;
+  --color-category-theatre: #e11d48;
+  --color-category-theatre-soft: #fff1f2;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 1px 3px rgb(15 23 42 / 0.08);
+  --shadow-card-hover: 0 4px 6px -1px rgb(15 23 42 / 0.08), 0 10px 20px -4px rgb(15 23 42 / 0.1);
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-ink-50 font-sans text-base text-ink-900 antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight text-ink-950;
+  }
+}
+
+/* Shared surface and control styles; components compose these with variants. */
+@utility card {
+  @apply rounded-2xl border border-ink-200 bg-white p-5 shadow-card;
+}
+
+@utility focus-ring {
+  @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2;
+}
+
+@utility page {
+  @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
