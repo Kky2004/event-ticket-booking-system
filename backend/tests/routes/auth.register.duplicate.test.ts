@@ -3,6 +3,7 @@ import type { Express } from 'express';
 import type { PrismaClient } from '../../src/generated/prisma/client';
 import { createApp } from '../../src/app';
 import { systemClock } from '../../src/lib/clock';
+import { PrismaBookingRepository } from '../../src/repositories/prismaBooking.repository';
 import { PrismaEventRepository } from '../../src/repositories/prismaEvent.repository';
 import { PrismaUserRepository } from '../../src/repositories/prismaUser.repository';
 import { createTestApp } from '../helpers/app';
@@ -55,6 +56,7 @@ describe('POST /api/auth/register with an email that is already taken', () => {
       passwordHasher: new BarrierPasswordHasher(2),
       tokenService: new FakeTokenService(),
       events: new PrismaEventRepository(prisma),
+      bookings: new PrismaBookingRepository(prisma),
       clock: systemClock,
     });
     const registerRacing = () =>

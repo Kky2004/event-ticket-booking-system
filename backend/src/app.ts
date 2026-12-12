@@ -6,6 +6,7 @@ import { createAuthenticate } from './middleware/authenticate';
 import { createErrorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
 import type { Clock } from './lib/clock';
+import type { BookingRepository } from './repositories/booking.repository';
 import type { EventRepository } from './repositories/event.repository';
 import type { UserRepository } from './repositories/user.repository';
 import { createAuthRouter } from './routes/auth.routes';
@@ -22,6 +23,7 @@ export interface AppDeps {
   passwordHasher: PasswordHasher;
   tokenService: TokenService;
   events: EventRepository;
+  bookings: BookingRepository;
   clock: Clock;
 }
 

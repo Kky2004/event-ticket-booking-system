@@ -6,7 +6,8 @@ import { JwtTokenService } from '../../src/services/security/tokenService';
 
 /**
  * Signs a real access token, as login would, for the app built by createTestApp.
- * authenticate does no database lookup, so the user does not have to exist.
+ * authenticate does no database lookup, so the user does not have to exist, except where a
+ * route stores the user's id (bookings: Booking.userId is a foreign key; use makeUser).
  *
  * @param role - Role claim of the token.
  * @param userId - Subject claim; a random id by default.

@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { loadConfig } from './config/env';
 import { systemClock } from './lib/clock';
 import { createPrismaClient } from './lib/prisma';
+import { PrismaBookingRepository } from './repositories/prismaBooking.repository';
 import { PrismaEventRepository } from './repositories/prismaEvent.repository';
 import { PrismaUserRepository } from './repositories/prismaUser.repository';
 import { BcryptPasswordHasher } from './services/security/bcryptPasswordHasher';
@@ -17,6 +18,7 @@ const app = createApp({
   passwordHasher: new BcryptPasswordHasher(config.bcryptRounds),
   tokenService: new JwtTokenService(config.jwtSecret, config.jwtExpiresIn, systemClock),
   events: new PrismaEventRepository(prisma),
+  bookings: new PrismaBookingRepository(prisma),
   clock: systemClock,
 });
 
