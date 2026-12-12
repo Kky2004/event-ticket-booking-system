@@ -10,7 +10,10 @@ import {
   renderWithProviders,
 } from '../../helpers/renderWithProviders';
 
-function renderLayout(role: 'USER' | 'ADMIN', route = '/events') {
+function renderLayout(
+  role: 'USER' | 'ADMIN',
+  route = role === 'ADMIN' ? '/admin/events' : '/events',
+) {
   const name = role === 'ADMIN' ? 'Riya Admin' : 'Asha';
   return renderWithProviders(
     <>
@@ -49,6 +52,15 @@ describe('AppLayout', () => {
       expect(currentLocation()).toBe('/events');
     });
 
+    it('has a brand link to the admin page for an ADMIN', () => {
+      renderLayout('ADMIN');
+
+      expect(within(mainNav()).getByRole('link', { name: 'Event Tickets' })).toHaveAttribute(
+        'href',
+        '/admin/events',
+      );
+    });
+
     it("shows the user's name and a User badge", () => {
       renderLayout('USER');
 
@@ -79,13 +91,18 @@ describe('AppLayout', () => {
       expect(within(mainNav()).queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
     });
 
-    it('also links to Admin for an ADMIN', () => {
+    it('links only to Admin for an ADMIN (no Events or My Bookings)', () => {
       renderLayout('ADMIN');
 
       expect(within(mainNav()).getByRole('link', { name: 'Admin' })).toHaveAttribute(
         'href',
         '/admin/events',
       );
+      expect(within(mainNav()).queryByRole('link', { name: 'Events' })).not.toBeInTheDocument();
+      expect(
+        within(mainNav()).queryByRole('link', { name: 'My Bookings' }),
+      ).not.toBeInTheDocument();
+      expect(within(mainNav()).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
     });
 
     it('marks the link of the current page with aria-current', () => {
@@ -130,7 +147,7 @@ describe('AppLayout', () => {
     });
 
     it('opens with the page links, the user and Log out', async () => {
-      const { user } = renderLayout('ADMIN');
+      const { user } = renderLayout('USER');
 
       await user.click(menuButton());
 
@@ -138,9 +155,24 @@ describe('AppLayout', () => {
       expect(menuButton()).toHaveAccessibleName('Close menu');
       expect(menuButton()).toHaveAttribute('aria-expanded', 'true');
       expect(menuButton().getAttribute('aria-controls')).toBe(mobile.id);
-      for (const name of ['Events', 'My Bookings', 'Admin']) {
+      for (const name of ['Events', 'My Bookings']) {
         expect(within(mobile).getByRole('link', { name })).toBeInTheDocument();
       }
+      expect(within(mobile).getByText('Asha')).toBeInTheDocument();
+      expect(within(mobile).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+    });
+
+    it('shows an ADMIN only the Admin link, the user and Log out', async () => {
+      const { user } = renderLayout('ADMIN');
+
+      await user.click(menuButton());
+
+      const mobile = screen.getByRole('navigation', { name: 'Mobile' });
+      expect(
+        within(mobile)
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual(['Admin']);
       expect(within(mobile).getByText('Riya Admin')).toBeInTheDocument();
       expect(within(mobile).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
     });

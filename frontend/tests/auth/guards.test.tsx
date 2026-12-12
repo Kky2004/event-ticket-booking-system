@@ -2,6 +2,7 @@ import { act, screen } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { PublicOnly } from '../../src/auth/PublicOnly';
+import { RedirectAdmins } from '../../src/auth/RedirectAdmins';
 import { RequireAdmin } from '../../src/auth/RequireAdmin';
 import { RequireAuth } from '../../src/auth/RequireAuth';
 import { makeSession, makeUser } from '../helpers/sessions';
@@ -22,8 +23,10 @@ function renderApp(route: RenderOptions['route'], options: Omit<RenderOptions, '
           <Route path="/register" element={<h1>Register page</h1>} />
         </Route>
         <Route element={<RequireAuth />}>
-          <Route path="/events" element={<h1>Events page</h1>} />
-          <Route path="/bookings" element={<h1>Bookings page</h1>} />
+          <Route element={<RedirectAdmins />}>
+            <Route path="/events" element={<h1>Events page</h1>} />
+            <Route path="/bookings" element={<h1>Bookings page</h1>} />
+          </Route>
           <Route element={<RequireAdmin />}>
             <Route path="/admin/events" element={<h1>Admin page</h1>} />
           </Route>
@@ -100,6 +103,52 @@ describe('PublicOnly', () => {
     );
 
     expect(currentLocation()).toBe('/bookings');
+  });
+});
+
+describe('PublicOnly for an ADMIN', () => {
+  it.each(['/login', '/register'])('sends a logged-in ADMIN from %s to /admin/events', (route) => {
+    renderApp(route, { session: adminSession() });
+
+    expect(screen.getByRole('heading', { name: 'Admin page' })).toBeInTheDocument();
+    expect(currentLocation()).toBe('/admin/events');
+  });
+
+  it.each(['/events', '/bookings'])('ignores state.from %s for an ADMIN', (pathname) => {
+    renderApp(
+      { pathname: '/login', state: { from: { pathname, search: '?x=1' } } },
+      { session: adminSession() },
+    );
+
+    expect(currentLocation()).toBe('/admin/events');
+  });
+});
+
+describe('RedirectAdmins', () => {
+  it.each(['/events', '/bookings', '/events?name=rock'])(
+    'sends an ADMIN from %s to /admin/events',
+    (route) => {
+      renderApp(route, { session: adminSession() });
+
+      expect(screen.getByRole('heading', { name: 'Admin page' })).toBeInTheDocument();
+      expect(currentLocation()).toBe('/admin/events');
+    },
+  );
+
+  it.each([
+    ['/events', 'Events page'],
+    ['/bookings', 'Bookings page'],
+  ])('shows %s to a USER', (route, heading) => {
+    renderApp(route, { session: userSession() });
+
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(currentLocation()).toBe(route);
+  });
+
+  it('sends a logged-out visitor to /login first', () => {
+    renderApp('/events');
+
+    expect(currentLocation()).toBe('/login');
   });
 });
 

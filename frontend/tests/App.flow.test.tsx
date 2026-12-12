@@ -78,12 +78,10 @@ describe('the wired app (real API client on a fake network)', () => {
     expect(mine?.fullUrl).toBe('/api/bookings/me');
   });
 
-  it('gives an admin the Admin link, which opens Manage events inside the layout', async () => {
-    const { user } = renderRealApp('/login', backend(riya));
+  it('takes an admin straight to Manage events, with only the Admin link', async () => {
+    const { user, requests } = renderRealApp('/login', backend(riya));
 
     await logIn(user, 'riya@example.com');
-    await screen.findByText('Rock Night');
-    await user.click(navLink('Admin'));
 
     expect(
       await within(screen.getByRole('main')).findByRole('heading', {
@@ -93,6 +91,13 @@ describe('the wired app (real API client on a fake network)', () => {
     ).toBeInTheDocument();
     expect(currentLocation()).toBe('/admin/events');
     expect(await screen.findByRole('table', { name: 'Events' })).toHaveTextContent('Rock Night');
+    expect(
+      within(nav())
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Event Tickets', 'Admin']);
+    expect(navLink('Admin')).toHaveAttribute('aria-current', 'page');
+    expect(requests.some((request) => request.url === '/bookings/me')).toBe(false);
   });
 
   it('shows no Admin link to a user', async () => {

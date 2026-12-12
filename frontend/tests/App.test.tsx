@@ -38,6 +38,13 @@ describe('App routes', () => {
       expect(pageHeading('Upcoming events')).toBeInTheDocument();
       expect(currentLocation()).toBe('/events');
     });
+
+    it('goes to /admin/events for an ADMIN', () => {
+      renderApp('/', { session: asAdmin() });
+
+      expect(pageHeading('Manage events')).toBeInTheDocument();
+      expect(currentLocation()).toBe('/admin/events');
+    });
   });
 
   describe('public pages', () => {
@@ -56,6 +63,16 @@ describe('App routes', () => {
       expect(pageHeading('Upcoming events')).toBeInTheDocument();
       expect(currentLocation()).toBe('/events');
     });
+
+    it.each(['/login', '/register'])(
+      'sends a logged-in ADMIN from %s to /admin/events',
+      (route) => {
+        renderApp(route, { session: asAdmin() });
+
+        expect(pageHeading('Manage events')).toBeInTheDocument();
+        expect(currentLocation()).toBe('/admin/events');
+      },
+    );
   });
 
   describe('pages behind login', () => {
@@ -91,6 +108,33 @@ describe('App routes', () => {
 
       expect(await screen.findByRole('heading', { name: 'My bookings' })).toBeInTheDocument();
       expect(currentLocation()).toBe('/bookings');
+    });
+
+    it.each(['/events', '/bookings'])(
+      'sends an ADMIN from %s to /admin/events, inside the app layout',
+      (route) => {
+        renderApp(route, { session: asAdmin() });
+
+        expect(
+          within(screen.getByRole('main')).getByRole('heading', {
+            level: 1,
+            name: 'Manage events',
+          }),
+        ).toBeInTheDocument();
+        expect(currentLocation()).toBe('/admin/events');
+      },
+    );
+
+    it('takes an ADMIN to /admin/events after logging in, even when sent from /bookings', async () => {
+      const { user, api } = renderApp('/bookings');
+      api.auth.login.mockResolvedValue(asAdmin());
+
+      await user.type(screen.getByLabelText('Email'), 'riya@example.com');
+      await user.type(screen.getByLabelText('Password'), 'S3cure!pass');
+      await user.click(screen.getByRole('button', { name: /log in/i }));
+
+      expect(await screen.findByRole('heading', { name: 'Manage events' })).toBeInTheDocument();
+      expect(currentLocation()).toBe('/admin/events');
     });
 
     it('logs out from the nav bar to the login page', async () => {
