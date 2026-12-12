@@ -1,4 +1,4 @@
-import { ValidationError } from '../../src/errors/httpErrors';
+import { ConflictError, ValidationError } from '../../src/errors/httpErrors';
 import { Prisma } from '../../src/generated/prisma/client';
 import { Category } from '../../src/generated/prisma/enums';
 import type { Clock } from '../../src/lib/clock';
@@ -24,12 +24,13 @@ function setup() {
   return { events, service };
 }
 
-/** Runs a create expected to fail and returns the rejection reason. */
+/**
+ * Runs a create expected to fail and returns the rejection reason. If it succeeds instead,
+ * returns a marker string, so the caller's assertions (not this helper) report the failure.
+ */
 async function failedCreate(service: EventService, data: CreateEventInput): Promise<unknown> {
   return service.create(data).then(
-    () => {
-      throw new Error('create unexpectedly succeeded');
-    },
+    () => 'create unexpectedly succeeded',
     (error: unknown) => error,
   );
 }
@@ -114,5 +115,86 @@ describe('EventService.create', () => {
     await failedCreate(service, { ...input, dateTime: new Date('2026-12-11T19:30:00.000Z') });
 
     expect(createSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('EventService.create with a duplicate eventCode', () => {
+  async function existingEvent() {
+    const context = setup();
+    await context.service.create(input);
+    return context;
+  }
+
+  it('rejects an existing code with ConflictError EVENT_CODE_TAKEN (409)', async () => {
+    const { service } = await existingEvent();
+
+    const error = await failedCreate(service, { ...input, name: 'Another Night' });
+
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error).toMatchObject({
+      statusCode: 409,
+      code: 'EVENT_CODE_TAKEN',
+      message: 'An event with this event code already exists',
+    });
+  });
+
+  it('treats a code differing only in case or surrounding spaces as a duplicate', async () => {
+    const { service } = await existingEvent();
+
+    const error = await failedCreate(service, { ...input, eventCode: '  rock-2027 ' });
+
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error).toMatchObject({ code: 'EVENT_CODE_TAKEN' });
+  });
+
+  it('never calls repository create for a duplicate code', async () => {
+    const { events, service } = await existingEvent();
+    const createSpy = jest.spyOn(events, 'create');
+
+    await failedCreate(service, { ...input, eventCode: 'Rock-2027' });
+
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(events.events).toHaveLength(1);
+  });
+
+  it('reports the past date, not the duplicate, when both apply (400 before any lookup)', async () => {
+    const { events, service } = await existingEvent();
+    const findSpy = jest.spyOn(events, 'findByCode');
+
+    const error = await failedCreate(service, {
+      ...input,
+      dateTime: new Date('2026-12-11T19:30:00.000Z'),
+    });
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({ details: [{ path: 'dateTime' }] });
+    expect(findSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('EventService.create eventCode normalisation', () => {
+  it('stores the code trimmed and uppercase, and returns it that way', async () => {
+    const { events, service } = setup();
+
+    const event = await service
+      .create({ ...input, eventCode: '  rock-2027  ' })
+      .catch(() => undefined);
+
+    expect(events.events[0]?.eventCode).toBe('ROCK-2027');
+    expect(event?.eventCode).toBe('ROCK-2027');
+  });
+
+  it('rejects a code that is empty after trimming with ValidationError on eventCode', async () => {
+    const { events, service } = setup();
+
+    const error = await failedCreate(service, { ...input, eventCode: '   ' });
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      details: [{ path: 'eventCode', message: 'Event code must not be empty' }],
+    });
+    expect(events.events).toHaveLength(0);
   });
 });
