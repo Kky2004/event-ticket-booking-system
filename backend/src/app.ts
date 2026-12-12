@@ -1,14 +1,17 @@
 import express from 'express';
 import type { Express } from 'express';
 import { createAuthController } from './controllers/auth.controller';
+import { createEventController } from './controllers/event.controller';
 import { createErrorHandler } from './middleware/errorHandler';
 import { notFoundHandler } from './middleware/notFound';
 import type { Clock } from './lib/clock';
 import type { EventRepository } from './repositories/event.repository';
 import type { UserRepository } from './repositories/user.repository';
 import { createAuthRouter } from './routes/auth.routes';
+import { createEventRouter } from './routes/event.routes';
 import { createHealthRouter } from './routes/health.routes';
 import { AuthService } from './services/auth.service';
+import { EventService } from './services/event.service';
 import type { PasswordHasher } from './services/security/passwordHasher';
 import type { TokenService } from './services/security/tokenService';
 
@@ -30,12 +33,14 @@ export interface AppDeps {
  */
 export function createApp(deps: AppDeps): Express {
   const authService = new AuthService(deps.users, deps.passwordHasher, deps.tokenService);
+  const eventService = new EventService(deps.events, deps.clock);
 
   const app = express();
   app.use(express.json());
 
   app.use('/api', createHealthRouter());
   app.use('/api/auth', createAuthRouter(createAuthController(authService)));
+  app.use('/api/events', createEventRouter(createEventController(eventService)));
 
   app.use(notFoundHandler);
   app.use(

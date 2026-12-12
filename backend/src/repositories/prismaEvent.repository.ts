@@ -1,20 +1,20 @@
 import type { Event, PrismaClient } from '../generated/prisma/client';
 import type { EventRepository, NewEvent } from './event.repository';
 
-/** EventRepository backed by PostgreSQL through Prisma. Not implemented yet (RED stub). */
+/** EventRepository backed by PostgreSQL through Prisma. */
 export class PrismaEventRepository implements EventRepository {
   /**
    * @param prisma - Connected Prisma client.
    */
   constructor(private readonly prisma: PrismaClient) {}
 
-  /** Not implemented yet (RED stub). */
-  create(_data: NewEvent): Promise<Event> {
-    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
+  /** @inheritdoc */
+  create(data: NewEvent): Promise<Event> {
+    return this.prisma.event.create({ data });
   }
 
-  /** Not implemented yet (RED stub). */
-  findByCode(_eventCode: string): Promise<Event | null> {
-    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
+  /** @inheritdoc */
+  findByCode(eventCode: string): Promise<Event | null> {
+    return this.prisma.event.findUnique({ where: { eventCode } });
   }
 }
