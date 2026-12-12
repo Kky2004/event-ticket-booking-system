@@ -7,6 +7,7 @@ import type { BookBlockReason } from '../../lib/eventRules';
 import { cx } from '../../lib/cx';
 import { formatPrice } from '../../lib/money';
 import { Button } from '../ui/Button';
+import { DateBadge } from '../ui/DateBadge';
 import { CATEGORY_STYLES } from './categoryStyles';
 
 /** Below this many seats the card says "Only N left". */
@@ -27,9 +28,6 @@ const BUTTON_LABELS: Record<BookBlockReason | 'OPEN', string> = {
   STARTED: 'Event started',
 };
 
-const badgeMonth = new Intl.DateTimeFormat('en-IN', { month: 'short' });
-const badgeDay = new Intl.DateTimeFormat('en-IN', { day: 'numeric' });
-
 /**
  * One event on the dashboard: a category gradient header with the category, a large date badge
  * and an "Only N left" or "Sold out" ribbon; then name, venue, local date and time, seats left,
@@ -45,7 +43,6 @@ export function EventCard({ event, now, onBook }: EventCardProps): ReactElement 
   const titleId = useId();
   const blockReason = bookBlockReason(event, now);
   const style = CATEGORY_STYLES[event.category];
-  const date = new Date(event.dateTime);
 
   return (
     <article
@@ -64,17 +61,7 @@ export function EventCard({ event, now, onBook }: EventCardProps): ReactElement 
           {style.label}
         </span>
         <Ribbon seats={event.seatsAvailable} soldOut={blockReason === 'SOLD_OUT'} />
-        <div
-          className="absolute -bottom-7 left-5 flex w-16 flex-col items-center rounded-2xl bg-white py-2 text-center shadow-lifted ring-1 ring-ink-200/70"
-          aria-hidden="true"
-        >
-          <span className="text-[0.7rem] font-bold tracking-widest text-action-700 uppercase">
-            {badgeMonth.format(date)}
-          </span>
-          <span className="font-display text-2xl leading-none font-bold text-ink-950">
-            {badgeDay.format(date)}
-          </span>
-        </div>
+        <DateBadge dateTime={event.dateTime} className="absolute -bottom-7 left-5" />
       </div>
       <div className="flex flex-1 flex-col px-5 pt-10 pb-5">
         <h3 id={titleId} className="text-xl leading-snug font-bold break-words">

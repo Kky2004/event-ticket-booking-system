@@ -7,6 +7,7 @@ import { BookingCard } from '../components/bookings/BookingCard';
 import { CancelBookingDialog } from '../components/bookings/CancelBookingDialog';
 import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
+import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { Toast } from '../components/ui/Toast';
 import { useLatestRequest } from '../hooks/useLatestRequest';
@@ -54,10 +55,18 @@ export function MyBookingsPage(): ReactElement {
 
   return (
     <section aria-labelledby="bookings-heading">
-      <h1 id="bookings-heading" className="text-3xl font-bold">
-        My bookings
-      </h1>
-      <p className="mt-2 text-ink-600">Your tickets, newest first.</p>
+      <div className="bg-night-gradient relative overflow-hidden rounded-3xl px-5 py-8 text-white shadow-lifted sm:px-8 sm:py-10">
+        <StubArt />
+        <div className="relative">
+          <p className="text-xs font-bold tracking-[0.2em] text-highlight uppercase">
+            Your tickets
+          </p>
+          <h1 id="bookings-heading" className="mt-2 text-4xl font-bold text-white sm:text-5xl">
+            My bookings
+          </h1>
+          <p className="mt-3 text-night-200">Your tickets, newest first.</p>
+        </div>
+      </div>
       <div className="mt-8">
         {state.status === 'loading' && (
           <LoadingSkeleton label="Loading bookings" layout="booking-list" />
@@ -113,16 +122,18 @@ function BookingList({
 }): ReactElement {
   if (bookings.length === 0) {
     return (
-      <div className="card py-12 text-center">
-        <p className="font-display text-lg font-bold text-ink-900">You have no bookings yet</p>
-        <p className="mt-1 text-sm text-ink-600">Find an event you like and book your seats.</p>
+      <EmptyState
+        art="tickets"
+        title="You have no bookings yet"
+        description="Find an event you like and book your seats."
+      >
         <Link
           to="/events"
-          className="focus-ring mt-5 inline-flex h-10 items-center rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"
+          className="focus-ring bg-brand-gradient inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold text-white shadow-glow-brand hover:brightness-110"
         >
           Browse events
         </Link>
-      </div>
+      </EmptyState>
     );
   }
   return (
@@ -138,5 +149,41 @@ function BookingList({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Two tilted ticket stubs at the right of the header; decorative, hidden on phones. */
+function StubArt(): ReactElement {
+  return (
+    <svg
+      className="pointer-events-none absolute top-1/2 right-6 hidden h-32 w-56 -translate-y-1/2 sm:block"
+      viewBox="0 0 224 128"
+      fill="none"
+      aria-hidden="true"
+    >
+      <g transform="rotate(-12 112 64)">
+        <path
+          d="M40 30h120a8 8 0 0 1 8 8v12a12 12 0 0 0 0 24v12a8 8 0 0 1-8 8H40a8 8 0 0 1-8-8V74a12 12 0 0 0 0-24V38a8 8 0 0 1 8-8Z"
+          fill="#7c3aed"
+          opacity="0.7"
+        />
+      </g>
+      <g transform="rotate(8 112 64)">
+        <path
+          d="M60 36h120a8 8 0 0 1 8 8v12a12 12 0 0 0 0 24v12a8 8 0 0 1-8 8H60a8 8 0 0 1-8-8V80a12 12 0 0 0 0-24V44a8 8 0 0 1 8-8Z"
+          fill="#e11d48"
+        />
+        <path
+          d="M150 40v56"
+          stroke="#fff"
+          strokeOpacity="0.6"
+          strokeWidth="2"
+          strokeDasharray="4 4"
+        />
+        <rect x="66" y="54" width="52" height="8" rx="4" fill="#fff" fillOpacity="0.9" />
+        <rect x="66" y="70" width="32" height="7" rx="3.5" fill="#fbbf24" />
+      </g>
+      <path d="m24 20 2.2 4.5 5 .7-3.6 3.5.8 5-4.4-2.3-4.4 2.3.8-5-3.6-3.5 5-.7Z" fill="#fbbf24" />
+    </svg>
   );
 }

@@ -65,15 +65,18 @@ function Placeholder({ layout }: { layout: SkeletonLayout }): ReactElement {
   }
   if (layout === 'booking-list') {
     return (
-      <div className="flex flex-col gap-4 rounded-2xl border border-ink-200 bg-white p-5 shadow-card sm:flex-row sm:justify-between">
-        <div className="flex-1 space-y-3">
-          <div className={cx(bar, 'h-5 w-24')} />
-          <div className={cx(bar, 'h-6 w-2/3')} />
-          <div className={cx(bar, 'h-4 w-1/3')} />
-        </div>
-        <div className="space-y-3 sm:w-32">
-          <div className={cx(bar, 'h-4 w-20 sm:ml-auto')} />
-          <div className={cx(bar, 'h-7 w-28 sm:ml-auto')} />
+      <div className="flex flex-col overflow-hidden rounded-3xl border border-ink-200/80 bg-white shadow-soft sm:flex-row">
+        <div className="h-14 bg-ink-200/70 sm:h-auto sm:w-28" />
+        <div className="flex flex-1 flex-col gap-4 p-5 sm:flex-row sm:justify-between">
+          <div className="flex-1 space-y-3">
+            <div className={cx(bar, 'h-5 w-24')} />
+            <div className={cx(bar, 'h-6 w-2/3')} />
+            <div className={cx(bar, 'h-4 w-1/3')} />
+          </div>
+          <div className="space-y-3 sm:w-32">
+            <div className={cx(bar, 'h-4 w-20 sm:ml-auto')} />
+            <div className={cx(bar, 'h-7 w-28 sm:ml-auto')} />
+          </div>
         </div>
       </div>
     );

@@ -65,11 +65,30 @@ export function CancelBookingDialog({
 
   return (
     <Modal title="Cancel booking" onClose={onClose} initialFocus={keepRef}>
-      <p className="text-ink-700">
-        Cancel {tickets} for <span className="font-semibold break-words">{booking.event.name}</span>{' '}
-        (<span className="tabular">{formatPrice(booking.totalPrice)}</span>)? The seats go back on
-        sale.
-      </p>
+      <div className="flex gap-4">
+        <span
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-danger-50 text-danger-700 ring-1 ring-danger-100"
+          aria-hidden="true"
+        >
+          <svg
+            className="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 8v5m0 3.5h.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+          </svg>
+        </span>
+        <p className="text-ink-700">
+          Cancel {tickets} for{' '}
+          <span className="font-semibold break-words">{booking.event.name}</span> (
+          <span className="tabular">{formatPrice(booking.totalPrice)}</span>)? The seats go back on
+          sale.
+        </p>
+      </div>
       {error !== null && (
         <Alert tone="error" className="mt-4">
           {error.message}
