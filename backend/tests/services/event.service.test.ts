@@ -2,7 +2,11 @@ import { ConflictError, ValidationError } from '../../src/errors/httpErrors';
 import { Prisma } from '../../src/generated/prisma/client';
 import { Category } from '../../src/generated/prisma/enums';
 import type { Clock } from '../../src/lib/clock';
-import { EventService, type CreateEventInput } from '../../src/services/event.service';
+import {
+  EventService,
+  type CreateEventInput,
+  type UpdateEventInput,
+} from '../../src/services/event.service';
 import { InMemoryEventRepository } from '../helpers/fakes/inMemoryEventRepository';
 
 const NOW = new Date('2026-12-12T10:00:00.000Z');
@@ -257,5 +261,127 @@ describe('EventService.listUpcoming', () => {
     const { service } = setup();
 
     expect(await listedCodes(service)).toEqual([]);
+  });
+});
+
+describe('EventService.update', () => {
+  const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
+
+  async function storedEvent(dateTime: Date = input.dateTime) {
+    const context = setup();
+    const event = await context.events.create({
+      ...input,
+      dateTime,
+      ticketPrice: new Prisma.Decimal('49.99'),
+    });
+    return { ...context, event };
+  }
+
+  /** Runs an update expected to fail and returns the rejection reason (or a marker string). */
+  async function failedUpdate(
+    service: EventService,
+    id: string,
+    changes: UpdateEventInput,
+  ): Promise<unknown> {
+    return service.update(id, changes).then(
+      () => 'update unexpectedly succeeded',
+      (error: unknown) => error,
+    );
+  }
+
+  it('changes only the provided fields and returns the updated event', async () => {
+    const { events, service, event } = await storedEvent();
+
+    const updated = await service
+      .update(event.id, { name: 'Rock Night II', venue: 'Main Stadium' })
+      .catch(() => undefined);
+
+    expect(updated).toBeDefined();
+    expect(events.events[0]).toMatchObject({
+      id: event.id,
+      eventCode: 'ROCK-2027',
+      name: 'Rock Night II',
+      venue: 'Main Stadium',
+      category: 'CONCERT',
+      dateTime: input.dateTime,
+      seatsAvailable: 200,
+    });
+    expect(events.events[0]?.ticketPrice.toFixed(2)).toBe('49.99');
+    expect(updated).toEqual(events.events[0]);
+  });
+
+  it('stores a new ticketPrice as an exact Prisma.Decimal', async () => {
+    const { events, service, event } = await storedEvent();
+
+    await service.update(event.id, { ticketPrice: '19.99' }).catch(() => undefined);
+
+    const price = events.events[0]?.ticketPrice;
+    expect(price).toBeInstanceOf(Prisma.Decimal);
+    expect(price?.toFixed(2)).toBe('19.99');
+  });
+
+  it('normalises a new eventCode (trim + uppercase)', async () => {
+    const { events, service, event } = await storedEvent();
+
+    await service.update(event.id, { eventCode: '  jazz-2027 ' }).catch(() => undefined);
+
+    expect(events.events[0]?.eventCode).toBe('JAZZ-2027');
+  });
+
+  it('rejects an eventCode that is empty after trimming with ValidationError on eventCode', async () => {
+    const { events, service, event } = await storedEvent();
+    const updateSpy = jest.spyOn(events, 'update');
+
+    const error = await failedUpdate(service, event.id, { eventCode: '   ' });
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({ details: [{ path: 'eventCode' }] });
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown id with 404 NOT_FOUND "Event not found"', async () => {
+    const { service } = await storedEvent();
+
+    const error = await failedUpdate(service, UNKNOWN_ID, { name: 'Anything' });
+
+    expect(error).toMatchObject({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Event not found',
+    });
+  });
+
+  it('rejects a dateTime in the past with ValidationError on dateTime and never updates', async () => {
+    const { events, service, event } = await storedEvent();
+    const updateSpy = jest.spyOn(events, 'update');
+
+    const error = await failedUpdate(service, event.id, {
+      dateTime: new Date('2026-12-11T19:30:00.000Z'),
+    });
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({
+      details: [{ path: 'dateTime', message: 'Event date and time must be in the future' }],
+    });
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it('reports 404 for an unknown id even when the dateTime is also in the past', async () => {
+    const { service } = await storedEvent();
+
+    const error = await failedUpdate(service, UNKNOWN_ID, {
+      dateTime: new Date('2026-12-11T19:30:00.000Z'),
+    });
+
+    expect(error).toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+  });
+
+  it('allows editing other fields of an event that has already started', async () => {
+    const { events, service, event } = await storedEvent(new Date('2026-12-12T09:00:00.000Z'));
+
+    const updated = await service.update(event.id, { venue: 'Moved Hall' }).catch(() => undefined);
+
+    expect(updated).toBeDefined();
+    expect(events.events[0]?.venue).toBe('Moved Hall');
   });
 });

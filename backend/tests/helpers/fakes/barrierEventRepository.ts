@@ -1,5 +1,9 @@
 import type { Event } from '../../../src/generated/prisma/client';
-import type { EventRepository, NewEvent } from '../../../src/repositories/event.repository';
+import type {
+  EventChanges,
+  EventRepository,
+  NewEvent,
+} from '../../../src/repositories/event.repository';
 
 /**
  * EventRepository decorator that holds every findByCode() result until `parties` calls have
@@ -34,5 +38,13 @@ export class BarrierEventRepository implements EventRepository {
 
   findUpcoming(after: Date): Promise<Event[]> {
     return this.inner.findUpcoming(after);
+  }
+
+  findById(id: string): Promise<Event | null> {
+    return this.inner.findById(id);
+  }
+
+  update(id: string, changes: EventChanges): Promise<Event> {
+    return this.inner.update(id, changes);
   }
 }

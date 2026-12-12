@@ -12,6 +12,9 @@ export interface NewEvent {
   seatsAvailable: number;
 }
 
+/** Fields an update may change; seatsAvailable only changes through add-seats and bookings. */
+export type EventChanges = Partial<Omit<NewEvent, 'seatsAvailable'>>;
+
 /** Persistence operations the event service needs. */
 export interface EventRepository {
   /**
@@ -31,4 +34,18 @@ export interface EventRepository {
    * @returns Those events ordered by dateTime ascending, then eventCode ascending.
    */
   findUpcoming(after: Date): Promise<Event[]>;
+
+  /**
+   * @param id - Event id to look up.
+   * @returns The event with that id, or null if none exists.
+   */
+  findById(id: string): Promise<Event | null>;
+
+  /**
+   * @param id - Id of the event to change.
+   * @param changes - Only the fields to change.
+   * @returns The updated event.
+   * @throws {NotFoundError} NOT_FOUND if no event has that id.
+   */
+  update(id: string, changes: EventChanges): Promise<Event>;
 }

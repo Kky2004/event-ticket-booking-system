@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Event } from '../../../src/generated/prisma/client';
-import type { EventRepository, NewEvent } from '../../../src/repositories/event.repository';
+import type {
+  EventChanges,
+  EventRepository,
+  NewEvent,
+} from '../../../src/repositories/event.repository';
 
 /** Test double for EventRepository that keeps events in an array (unit tests only). */
 export class InMemoryEventRepository implements EventRepository {
@@ -27,5 +31,21 @@ export class InMemoryEventRepository implements EventRepository {
           (a.eventCode < b.eventCode ? -1 : a.eventCode > b.eventCode ? 1 : 0),
       );
     return Promise.resolve(upcoming);
+  }
+
+  findById(id: string): Promise<Event | null> {
+    return Promise.resolve(this.events.find((event) => event.id === id) ?? null);
+  }
+
+  /** Applies only the given fields and bumps updatedAt; rejects for an unknown id. */
+  update(id: string, changes: EventChanges): Promise<Event> {
+    const index = this.events.findIndex((event) => event.id === id);
+    const current = this.events[index];
+    if (current === undefined) {
+      return Promise.reject(new Error(`fake: no event with id ${id}`));
+    }
+    const updated: Event = { ...current, ...changes, updatedAt: new Date() };
+    this.events[index] = updated;
+    return Promise.resolve(updated);
   }
 }

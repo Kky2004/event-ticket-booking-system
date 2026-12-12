@@ -20,6 +20,9 @@ export interface CreateEventInput {
   seatsAvailable: number;
 }
 
+/** Input for a partial event update: any create field except seatsAvailable. */
+export type UpdateEventInput = Partial<Omit<CreateEventInput, 'seatsAvailable'>>;
+
 /** Event management use cases. */
 export class EventService {
   /**
@@ -69,5 +72,16 @@ export class EventService {
    */
   listUpcoming(): Promise<Event[]> {
     return this.events.findUpcoming(this.clock.now());
+  }
+
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @param _id - Id of the event to change.
+   * @param _input - The fields to change.
+   * @returns Never resolves successfully yet.
+   */
+  update(_id: string, _input: UpdateEventInput): Promise<Event> {
+    return Promise.reject(new Error('Not implemented'));
   }
 }

@@ -70,3 +70,45 @@ describe('PrismaEventRepository.create error mapping', () => {
     await expect(repositoryWhoseCreateFails(error).create(newEvent)).rejects.toBe(error);
   });
 });
+
+/**
+ * A Prisma P2025 shaped like the one Prisma 7.10.1 throws for an update of a missing Event
+ * (confirmed in a real run): meta is { modelName: 'Event', operation: 'an update' }.
+ */
+function recordNotFoundError(): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(
+    'An operation failed because it depends on one or more records that were required but not found. No record was found for an update.',
+    {
+      code: 'P2025',
+      clientVersion: '7.10.1',
+      meta: { modelName: 'Event', operation: 'an update' },
+    },
+  );
+}
+
+/** A PrismaEventRepository whose underlying prisma.event.update rejects with `error`. */
+function repositoryWhoseUpdateFails(error: unknown): PrismaEventRepository {
+  const prisma = { event: { update: jest.fn().mockRejectedValue(error) } };
+  return new PrismaEventRepository(prisma as unknown as PrismaClient);
+}
+
+describe('PrismaEventRepository.update error mapping', () => {
+  const id = '00000000-0000-4000-8000-000000000000';
+
+  it('maps P2025 (record not found) to 404 NOT_FOUND "Event not found"', async () => {
+    const attempt = repositoryWhoseUpdateFails(recordNotFoundError()).update(id, { name: 'X' });
+
+    await expect(attempt).rejects.toMatchObject({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: 'Event not found',
+    });
+  });
+
+  it.each([
+    ['a different Prisma error code', knownRequestError('P2003', { index: 'Event_other_key' })],
+    ['a non-Prisma error', new Error('connection lost')],
+  ])('rethrows %s unchanged', async (_case, error) => {
+    await expect(repositoryWhoseUpdateFails(error).update(id, { name: 'X' })).rejects.toBe(error);
+  });
+});
