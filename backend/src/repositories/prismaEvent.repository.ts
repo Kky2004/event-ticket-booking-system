@@ -1,5 +1,5 @@
 import { eventCodeTakenError, eventNotFoundError } from '../errors/domainErrors';
-import type { Event, PrismaClient } from '../generated/prisma/client';
+import type { Event, Prisma, PrismaClient } from '../generated/prisma/client';
 import type {
   EventChanges,
   EventRepository,
@@ -44,9 +44,12 @@ export class PrismaEventRepository implements EventRepository {
     });
   }
 
-  /** Not implemented yet (RED stub). */
-  search(_filters: EventSearchFilters, _after: Date): Promise<Event[]> {
-    return Promise.reject(new Error(`Not implemented (${typeof this.prisma})`));
+  /** @inheritdoc */
+  search(filters: EventSearchFilters, after: Date): Promise<Event[]> {
+    return this.prisma.event.findMany({
+      where: { AND: [{ dateTime: { gt: after } }, ...toFilterConditions(filters)] },
+      orderBy: [{ dateTime: 'asc' }, { eventCode: 'asc' }],
+    });
   }
 
   /** @inheritdoc */
@@ -96,4 +99,13 @@ export class PrismaEventRepository implements EventRepository {
  */
 function toDomainWriteError(error: unknown): unknown {
   return isUniqueViolationOn(error, 'Event', 'eventCode') ? eventCodeTakenError() : error;
+}
+
+/**
+ * Turns search filters into Prisma where-conditions, one per filter given; they are combined
+ * with AND by the caller. No filters exist yet, so this returns none; each search cycle adds
+ * the condition for its filter here.
+ */
+function toFilterConditions(_filters: EventSearchFilters): Prisma.EventWhereInput[] {
+  return [];
 }

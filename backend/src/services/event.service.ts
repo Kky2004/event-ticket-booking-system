@@ -78,13 +78,15 @@ export class EventService {
   }
 
   /**
-   * Not implemented yet (RED stub).
+   * Searches events that have not started yet (dateTime strictly after the injected Clock's
+   * now) and match every given filter. With no filters it returns the same list as
+   * listUpcoming. Sold-out events are included.
    *
-   * @param _filters - Search criteria.
-   * @returns Never resolves successfully yet.
+   * @param filters - Search criteria; `{}` means no filters.
+   * @returns The matching events ordered by dateTime ascending, then eventCode ascending.
    */
-  search(_filters: EventSearchFilters): Promise<Event[]> {
-    return Promise.reject(new Error('Not implemented'));
+  search(filters: EventSearchFilters): Promise<Event[]> {
+    return this.events.search(filters, this.clock.now());
   }
 
   /**

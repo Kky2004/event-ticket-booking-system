@@ -6,6 +6,7 @@ import type { CreateEventInput, EventService, UpdateEventInput } from '../servic
 export interface EventController {
   create: RequestHandler;
   listUpcoming: RequestHandler;
+  search: RequestHandler;
   update: RequestHandler<{ id: string }>;
   delete: RequestHandler<{ id: string }>;
 }
@@ -38,6 +39,10 @@ export function createEventController(eventService: EventService): EventControll
     },
     listUpcoming: async (_req, res) => {
       const events = await eventService.listUpcoming();
+      res.status(200).json({ events: events.map(toEventResponse) });
+    },
+    search: async (_req, res) => {
+      const events = await eventService.search({});
       res.status(200).json({ events: events.map(toEventResponse) });
     },
     update: async (req, res) => {
