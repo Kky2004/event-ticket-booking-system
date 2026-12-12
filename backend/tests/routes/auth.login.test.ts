@@ -71,14 +71,14 @@ describe('POST /api/auth/login', () => {
       const body = response.body as { token?: string; user?: { id: string } };
       const stored = await prisma.user.findUnique({ where: { email: account.email } });
 
-      const payload = jwt.verify(body.token ?? '', config.jwtSecret, {
-        algorithms: ['HS256'],
-      }) as JwtPayload;
+      // Verified with the real TokenService (HS256 only, expiry checked against the clock).
+      const verifier = new JwtTokenService(config.jwtSecret, config.jwtExpiresIn, systemClock);
+      const claims = verifier.verify(body.token ?? '');
 
-      expect(payload.sub).toBe(stored?.id);
-      expect(payload.sub).toBe(body.user?.id);
-      expect(payload.role).toBe('USER');
-      expect(payload.exp).toBeGreaterThan(Date.now() / 1000);
+      expect(claims).toEqual({ sub: stored?.id, role: 'USER' });
+      expect(claims.sub).toBe(body.user?.id);
+      const { exp } = jwt.decode(body.token ?? '') as JwtPayload;
+      expect(exp).toBeGreaterThan(Date.now() / 1000);
     });
 
     it('accepts the email in a different case and with surrounding spaces', async () => {

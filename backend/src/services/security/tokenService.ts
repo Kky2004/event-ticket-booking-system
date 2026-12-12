@@ -9,13 +9,31 @@ export interface TokenClaims {
   role: Role;
 }
 
-/** Issues access tokens, abstracted so services do not depend on a JWT library. */
+/** Thrown by TokenService.verify for any token that must not be trusted. */
+export class InvalidTokenError extends Error {
+  /**
+   * @param reason - Why the token was rejected (for logs; never sent to clients).
+   */
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'InvalidTokenError';
+  }
+}
+
+/** Issues and verifies access tokens, abstracted so services do not depend on a JWT library. */
 export interface TokenService {
   /**
    * @param claims - Subject (user id) and role.
    * @returns A signed access token.
    */
   sign(claims: TokenClaims): string;
+
+  /**
+   * @param token - An access token from a client.
+   * @returns The verified claims.
+   * @throws {InvalidTokenError} If the token is malformed, forged, expired or has bad claims.
+   */
+  verify(token: string): TokenClaims;
 }
 
 /** TokenService issuing HS256-signed JWTs (jsonwebtoken). */
@@ -49,5 +67,10 @@ export class JwtTokenService implements TokenService {
       algorithm: 'HS256',
       expiresIn: this.expiresIn,
     });
+  }
+
+  /** Not implemented yet (RED stub). */
+  verify(_token: string): TokenClaims {
+    return { sub: '', role: 'USER' };
   }
 }
