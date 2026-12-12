@@ -741,7 +741,29 @@ Lines        : 98.8% ( 990/1002 )
 
 ## Screenshots
 
-TODO: add screenshots of the running application.
+![Login page: a deep indigo panel with the Ticket Ghar logo and tagline beside the login form](docs/screenshots/login.png)
+
+*Login: the split layout, with the brand panel on the left and the form on the right.*
+
+![Events dashboard: the Upcoming events hero with the search and filter form, above the first event cards](docs/screenshots/events.png)
+
+*Events dashboard: search and filters in the hero, then event cards with category colours.*
+
+![Book tickets dialog for Rock Night Live: price per ticket, seats left, a ticket count picker, the total and a Confirm booking button](docs/screenshots/book-dialog.png)
+
+*Booking: pick the number of tickets and see the total before confirming.*
+
+![My bookings page: bookings drawn as tickets, one confirmed with a Cancel booking button and two cancelled](docs/screenshots/my-bookings.png)
+
+*My Bookings: confirmed bookings can be cancelled before the event starts; cancelled ones show when.*
+
+![Admin Manage events page: a table of upcoming events with code, event, date, price, seats and Edit, Add seats and Delete actions](docs/screenshots/admin.png)
+
+*Admin: create events and edit, add seats to or delete upcoming ones.*
+
+![Events dashboard on a phone: the hero with a Filters button and the first event card](docs/screenshots/mobile.png)
+
+*Phone view: the filters fold behind a button and the cards stack in one column.*
 
 ## My AI Usage
 
