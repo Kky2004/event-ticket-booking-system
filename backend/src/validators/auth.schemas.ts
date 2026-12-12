@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bodyMustBeObject, requiredString } from './common';
 
 /** bcrypt only uses the first 72 bytes of a password; longer ones would be silently truncated. */
 const MAX_PASSWORD_BYTES = 72;
@@ -6,15 +7,6 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_NAME_LENGTH = 100;
 
 const emailFormat = z.email();
-const bodyMustBeObject = { error: 'Request body must be a JSON object' };
-
-/** A string field whose error says "required" when absent and "must be a string" otherwise. */
-function requiredString(label: string) {
-  return z.string({
-    error: (issue) =>
-      issue.input === undefined ? `${label} is required` : `${label} must be a string`,
-  });
-}
 
 /** Email field: checks the format only (ignoring surrounding spaces); AuthService normalises it. */
 const emailField = requiredString('Email').refine(

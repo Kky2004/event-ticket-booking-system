@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client';
 import { Category } from '../generated/prisma/enums';
+import { bodyMustBeObject, requiredOfType, requiredString } from './common';
 
 /** Limits shared by the create and (cycle 21) update event schemas. */
 export const EVENT_LIMITS = {
@@ -19,16 +20,9 @@ const categoryMessage = `Category must be one of: ${CATEGORY_VALUES.join(', ')}`
 const dateTimeFormatMessage =
   'Date and time must be an ISO 8601 date-time with seconds and a time zone offset, e.g. 2027-03-01T19:30:00Z';
 
-/** Message for a missing field, or for one of the wrong JSON type. */
-function typeError(label: string, expected: string) {
-  return (issue: { input: unknown }) =>
-    issue.input === undefined ? `${label} is required` : `${label} must be ${expected}`;
-}
-
 /** A required string, trimmed, non-empty and at most `maxLength` characters after trimming. */
 function trimmedText(label: string, maxLength: number) {
-  return z
-    .string({ error: typeError(label, 'a string') })
+  return requiredString(label)
     .trim()
     .min(1, { error: `${label} is required` })
     .max(maxLength, { error: `${label} must be at most ${String(maxLength)} characters` });
@@ -40,7 +34,7 @@ function trimmedText(label: string, maxLength: number) {
  * like `1e-7`); every range check is done on the Decimal, never with float arithmetic.
  */
 const ticketPrice = z
-  .number({ error: typeError('Ticket price', 'a number') })
+  .number({ error: requiredOfType('Ticket price', 'a number') })
   .transform((value, ctx) => {
     const price = new Prisma.Decimal(String(value));
     const problem = price.isNegative()
@@ -65,13 +59,12 @@ export const eventFields = {
   category: z.enum(Category, {
     error: (issue) => (issue.input === undefined ? 'Category is required' : categoryMessage),
   }),
-  dateTime: z
-    .string({ error: typeError('Date and time', 'a string') })
+  dateTime: requiredString('Date and time')
     .pipe(z.iso.datetime({ offset: true, error: dateTimeFormatMessage }))
     .transform((value) => new Date(value)),
   ticketPrice,
   seatsAvailable: z
-    .number({ error: typeError('Seats available', 'a number') })
+    .number({ error: requiredOfType('Seats available', 'a number') })
     .int({ error: 'Seats available must be a whole number' })
     .min(0, { error: 'Seats available must not be negative' })
     .max(EVENT_LIMITS.seatsAvailableMax, {
@@ -84,6 +77,4 @@ export const eventFields = {
  * as a Prisma.Decimal). Unknown fields are stripped. Only the shape is checked here; business
  * rules (future date, unique code) live in EventService.
  */
-export const createEventSchema = z.object(eventFields, {
-  error: 'Request body must be a JSON object',
-});
+export const createEventSchema = z.object(eventFields, bodyMustBeObject);
