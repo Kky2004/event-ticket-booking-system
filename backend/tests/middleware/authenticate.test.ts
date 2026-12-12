@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { UnauthorizedError } from '../../src/errors/httpErrors';
 import { createAuthenticate } from '../../src/middleware/authenticate';
 import { InvalidTokenError } from '../../src/services/security/tokenService';
+import type { TokenClaims } from '../../src/services/security/tokenService';
 import { FakeTokenService } from '../helpers/fakes/fakeTokenService';
 
 describe('authenticate middleware', () => {
@@ -30,10 +31,13 @@ describe('authenticate middleware', () => {
     expect(next).toHaveBeenCalledWith();
   });
 
-  const expiredTokens = new FakeTokenService();
-  jest.spyOn(expiredTokens, 'verify').mockImplementation(() => {
-    throw new InvalidTokenError('jwt expired');
-  });
+  /** A token service that reports every token as expired, as the real one does after exp. */
+  class ExpiredTokenService extends FakeTokenService {
+    override verify(): TokenClaims {
+      throw new InvalidTokenError('jwt expired');
+    }
+  }
+  const expiredTokens = new ExpiredTokenService();
 
   it.each([
     ['no Authorization header', undefined, undefined],

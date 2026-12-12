@@ -19,3 +19,13 @@ export function emailTakenError(): ConflictError {
 export function invalidCredentialsError(): UnauthorizedError {
   return new UnauthorizedError('INVALID_CREDENTIALS', 'Invalid email or password');
 }
+
+/**
+ * The error for a request without a usable access token. Deliberately identical for a
+ * missing header, a wrong scheme and a malformed, forged or expired token.
+ *
+ * @returns A 401 UnauthorizedError with code UNAUTHORIZED.
+ */
+export function unauthenticatedError(): UnauthorizedError {
+  return new UnauthorizedError('UNAUTHORIZED', 'Missing or invalid access token');
+}

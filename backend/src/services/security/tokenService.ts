@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
+import { z } from 'zod';
 import type { JwtDuration } from '../../config/env';
-import type { Role } from '../../generated/prisma/enums';
+import { Role } from '../../generated/prisma/enums';
 import type { Clock } from '../../lib/clock';
 
 /** The claims an access token carries: the user id (`sub`) and their role. */
@@ -36,7 +37,13 @@ export interface TokenService {
   verify(token: string): TokenClaims;
 }
 
-/** TokenService issuing HS256-signed JWTs (jsonwebtoken). */
+/** What a verified token payload must contain; anything else is rejected. */
+const verifiedClaimsSchema = z.object({
+  sub: z.string().min(1),
+  role: z.enum(Role),
+});
+
+/** TokenService issuing and verifying HS256-signed JWTs (jsonwebtoken). */
 export class JwtTokenService implements TokenService {
   /**
    * @param secret - HMAC secret (JWT_SECRET), at least 32 characters.
@@ -69,8 +76,29 @@ export class JwtTokenService implements TokenService {
     });
   }
 
-  /** Not implemented yet (RED stub). */
-  verify(_token: string): TokenClaims {
-    return { sub: '', role: 'USER' };
+  /**
+   * Verifies a token: HS256 only, signed with this secret, not expired according to the
+   * injected Clock, and carrying a non-empty string `sub` and a known `role`.
+   *
+   * @param token - An access token from a client.
+   * @returns The verified `sub` and `role`.
+   * @throws {InvalidTokenError} If any of those checks fails.
+   */
+  verify(token: string): TokenClaims {
+    let payload: unknown;
+    try {
+      payload = jwt.verify(token, this.secret, {
+        algorithms: ['HS256'],
+        // Expiry is judged against the injected clock, not the system time.
+        clockTimestamp: Math.floor(this.clock.now().getTime() / 1000),
+      });
+    } catch (error) {
+      throw new InvalidTokenError(error instanceof Error ? error.message : 'verification failed');
+    }
+    const claims = verifiedClaimsSchema.safeParse(payload);
+    if (!claims.success) {
+      throw new InvalidTokenError('token payload has missing or invalid claims');
+    }
+    return claims.data;
   }
 }
