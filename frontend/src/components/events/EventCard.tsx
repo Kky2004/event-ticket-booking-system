@@ -2,6 +2,8 @@ import { useId } from 'react';
 import type { ReactElement } from 'react';
 import type { Event } from '../../api/types';
 import { formatEventDate } from '../../lib/dates';
+import { bookBlockReason } from '../../lib/eventRules';
+import type { BookBlockReason } from '../../lib/eventRules';
 import { cx } from '../../lib/cx';
 import { formatPrice } from '../../lib/money';
 import { Button } from '../ui/Button';
@@ -14,20 +16,29 @@ export const LOW_SEATS_THRESHOLD = 10;
 export interface EventCardProps {
   event: Event;
   /** The current time, used to tell whether the event has started (from useNow). */
-  now?: Date;
-  /** Called by the Book button; booking itself arrives in group F5. */
+  now: Date;
+  /** Called by the Book button when the event can be booked. */
   onBook?: ((event: Event) => void) | undefined;
 }
 
+const BUTTON_LABELS: Record<BookBlockReason | 'OPEN', string> = {
+  OPEN: 'Book',
+  SOLD_OUT: 'Sold out',
+  STARTED: 'Event started',
+};
+
 /**
  * One event on the dashboard: category stripe and badge, name, venue, local date and time,
- * price, seats left and a Book button. API text is rendered as plain text only.
+ * price, seats left and a Book button. The button is disabled with "Event started" once the
+ * event has started and "Sold out" at 0 seats (started wins). API text is rendered as plain
+ * text only.
  *
- * @param props - The event and the Book handler.
+ * @param props - The event, the current time and the Book handler.
  * @returns The card.
  */
-export function EventCard({ event, onBook }: EventCardProps): ReactElement {
+export function EventCard({ event, now, onBook }: EventCardProps): ReactElement {
   const titleId = useId();
+  const blockReason = bookBlockReason(event, now);
   const style = CATEGORY_STYLES[event.category];
 
   return (
@@ -56,11 +67,14 @@ export function EventCard({ event, onBook }: EventCardProps): ReactElement {
           </p>
           <Button
             size="sm"
+            variant={blockReason === null ? 'primary' : 'secondary'}
+            disabled={blockReason !== null}
+            aria-describedby={titleId}
             onClick={() => {
               onBook?.(event);
             }}
           >
-            Book
+            {BUTTON_LABELS[blockReason ?? 'OPEN']}
           </Button>
         </div>
       </div>
@@ -68,10 +82,10 @@ export function EventCard({ event, onBook }: EventCardProps): ReactElement {
   );
 }
 
-/** "N seats left", "Only N left" when few are left, or "Sold out". */
-function SeatsLeft({ seats }: { seats: number }): ReactElement {
+/** "N seats left", or "Only N left" when few are left; nothing at 0 (the button says so). */
+function SeatsLeft({ seats }: { seats: number }): ReactElement | null {
   if (seats === 0) {
-    return <span className="text-xs font-semibold text-danger-700">Sold out</span>;
+    return null;
   }
   if (seats < LOW_SEATS_THRESHOLD) {
     return <span className="tabular text-xs font-semibold text-accent-700">Only {seats} left</span>;

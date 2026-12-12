@@ -9,6 +9,7 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { useEventSearch } from '../hooks/useEventSearch';
+import { useNow } from '../hooks/useNow';
 import { splitApiError } from '../lib/fieldErrors';
 import {
   FILTER_FIELDS,
@@ -37,6 +38,7 @@ export function EventsPage(): ReactElement {
   const query = useMemo(() => (urlValid ? toApiQuery(filters) : null), [filters, urlValid]);
   const hasFilters = filtersToParams(filters).size > 0;
   const { state, retry } = useEventSearch(query);
+  const now = useNow();
   const serverErrors = state.status === 'error' ? filterErrorsFrom(state.error) : null;
 
   /** New filters go to the URL (which starts the search); unchanged ones search again. */
@@ -87,7 +89,9 @@ export function EventsPage(): ReactElement {
             onRetry={retry}
           />
         )}
-        {state.status === 'success' && <Results events={state.events} hasFilters={hasFilters} />}
+        {state.status === 'success' && (
+          <Results events={state.events} hasFilters={hasFilters} now={now} />
+        )}
       </div>
     </section>
   );
@@ -137,7 +141,15 @@ function SearchError({
 }
 
 /** The result count and grid, or the empty state. */
-function Results({ events, hasFilters }: { events: Event[]; hasFilters: boolean }): ReactElement {
+function Results({
+  events,
+  hasFilters,
+  now,
+}: {
+  events: Event[];
+  hasFilters: boolean;
+  now: Date;
+}): ReactElement {
   if (events.length === 0) {
     return (
       <div className="card py-12 text-center">
@@ -160,7 +172,7 @@ function Results({ events, hasFilters }: { events: Event[]; hasFilters: boolean 
       <ul aria-label="Events" className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {events.map((event) => (
           <li key={event.id}>
-            <EventCard event={event} />
+            <EventCard event={event} now={now} />
           </li>
         ))}
       </ul>
