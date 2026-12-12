@@ -3,6 +3,9 @@ import {
   eventCodeTakenError,
   eventDateNotInFutureError,
   eventNotFoundError,
+  invalidSeatsError,
+  MAX_SEATS,
+  seatsLimitExceededError,
 } from '../errors/domainErrors';
 import { Prisma, type Event } from '../generated/prisma/client';
 import type { Category } from '../generated/prisma/enums';
@@ -160,17 +163,36 @@ export class EventService {
   /**
    * Adds seats to an event through one atomic repository increment, so concurrent additions
    * are never lost. Events that have already started may get seats too (no rule forbids it).
-   * (Validating `seats` and the 2147483647 limit: cycle 46.)
+   * Checks run in this order: seats format (400 INVALID_SEATS), event lookup (404), total
+   * limit (400 SEATS_LIMIT_EXCEEDED). The repository checks the limit again at write time, so
+   * losing a race to another admin gets the same SEATS_LIMIT_EXCEEDED.
    *
    * @param id - Id of the event.
-   * @param seats - How many seats to add.
+   * @param seats - How many seats to add; checked at run time, since it may come from
+   *   untyped JSON.
    * @returns The updated event; only seatsAvailable (and updatedAt) change.
+   * @throws {BadRequestError} INVALID_SEATS unless seats is a whole number from 1 to
+   *   MAX_SEATS.
    * @throws {NotFoundError} NOT_FOUND if no event has that id, when read or at write time.
+   * @throws {BadRequestError} SEATS_LIMIT_EXCEEDED if the total would pass MAX_SEATS, when
+   *   read or at write time.
    */
-  async addSeats(id: string, seats: number): Promise<Event> {
-    if ((await this.events.findById(id)) === null) {
+  async addSeats(id: string, seats: unknown): Promise<Event> {
+    if (!isValidSeatCount(seats)) {
+      throw invalidSeatsError();
+    }
+    const event = await this.events.findById(id);
+    if (event === null) {
       throw eventNotFoundError();
+    }
+    if (event.seatsAvailable + seats > MAX_SEATS) {
+      throw seatsLimitExceededError();
     }
     return this.events.addSeats(id, seats);
   }
+}
+
+/** True when `seats` is a whole number from 1 to MAX_SEATS (rejects NaN, Infinity, non-numbers). */
+function isValidSeatCount(seats: unknown): seats is number {
+  return typeof seats === 'number' && Number.isInteger(seats) && seats >= 1 && seats <= MAX_SEATS;
 }

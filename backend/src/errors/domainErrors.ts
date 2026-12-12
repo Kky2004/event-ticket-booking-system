@@ -163,11 +163,27 @@ export function eventHasBookingsError(): ConflictError {
   return new ConflictError('EVENT_HAS_BOOKINGS', 'This event has bookings and cannot be deleted');
 }
 
+/** Largest seat count an event can hold: the maximum of PostgreSQL's 32-bit `Int` column. */
+export const MAX_SEATS = 2147483647;
+
 /**
- * Not implemented yet (RED stub).
+ * The error for a seat count to add that is not a whole number from 1 to MAX_SEATS.
  *
- * @returns A placeholder error.
+ * @returns A 400 BadRequestError with code INVALID_SEATS and a detail on `seats`.
+ */
+export function invalidSeatsError(): BadRequestError {
+  const message = `Seats must be a whole number from 1 to ${String(MAX_SEATS)}`;
+  return new BadRequestError('INVALID_SEATS', message, [{ path: 'seats', message }]);
+}
+
+/**
+ * The error for adding seats that would take an event past MAX_SEATS. Shared by the service
+ * check and the repository's atomic increment, so losing a race to another admin responds
+ * identically. It reveals no seat counts.
+ *
+ * @returns A 400 BadRequestError with code SEATS_LIMIT_EXCEEDED and a detail on `seats`.
  */
 export function seatsLimitExceededError(): BadRequestError {
-  return new BadRequestError('NOT_IMPLEMENTED', 'Not implemented');
+  const message = 'Adding these seats would exceed the maximum number of seats for an event';
+  return new BadRequestError('SEATS_LIMIT_EXCEEDED', message, [{ path: 'seats', message }]);
 }
