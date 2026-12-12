@@ -1,4 +1,4 @@
-import type { Booking, Prisma } from '../generated/prisma/client';
+import type { Booking, Event, Prisma } from '../generated/prisma/client';
 
 /** Data needed to store a booking; id, status and cancelledAt come from the repository. */
 export interface NewBooking {
@@ -10,6 +10,15 @@ export interface NewBooking {
   bookedAt: Date;
 }
 
+/** The event fields shown next to a booking in a user's booking list. */
+export type EventSummary = Pick<
+  Event,
+  'id' | 'eventCode' | 'name' | 'venue' | 'category' | 'dateTime'
+>;
+
+/** A stored booking together with a summary of its event. */
+export type BookingWithEvent = Booking & { event: EventSummary };
+
 /** Persistence operations the booking service needs. */
 export interface BookingRepository {
   /**
@@ -20,4 +29,11 @@ export interface BookingRepository {
    * @returns The stored booking.
    */
   book(data: NewBooking): Promise<Booking>;
+
+  /**
+   * @param userId - Whose bookings to list.
+   * @returns That user's bookings (any status) with their event summaries, newest first by
+   *   bookedAt, ties ordered by id ascending.
+   */
+  findByUser(userId: string): Promise<BookingWithEvent[]>;
 }

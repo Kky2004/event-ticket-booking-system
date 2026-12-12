@@ -1,6 +1,6 @@
 import { AppError } from '../../src/errors/AppError';
-import { Prisma } from '../../src/generated/prisma/client';
-import { Category } from '../../src/generated/prisma/enums';
+import { Prisma, type Booking } from '../../src/generated/prisma/client';
+import { BookingStatus, Category } from '../../src/generated/prisma/enums';
 import type { Clock } from '../../src/lib/clock';
 import type { NewEvent } from '../../src/repositories/event.repository';
 import { BookingService } from '../../src/services/booking.service';
@@ -499,5 +499,103 @@ describe('BookingService.book started events', () => {
     const error = await failedBook(service, { userId: USER_ID, eventId: event.id, tickets: 0 });
 
     expect(error).toMatchObject({ statusCode: 400, code: 'INVALID_TICKETS' });
+  });
+});
+
+describe('BookingService.listForUser', () => {
+  /** Puts a booking straight into the fake, with a chosen id, owner, time and status. */
+  function seed(
+    bookings: InMemoryBookingRepository,
+    eventId: string,
+    overrides: Partial<Booking> & Pick<Booking, 'id' | 'userId' | 'bookedAt'>,
+  ): void {
+    bookings.bookings.push({
+      eventId,
+      tickets: 1,
+      totalPrice: new Prisma.Decimal('19.99'),
+      status: BookingStatus.CONFIRMED,
+      cancelledAt: null,
+      ...overrides,
+    });
+  }
+
+  it("returns only that user's bookings, each with its event summary", async () => {
+    const { events, bookings, service } = setup();
+    const event = await events.create(eventData());
+    seed(bookings, event.id, { id: 'mine', userId: USER_ID, bookedAt: NOW });
+    seed(bookings, event.id, { id: 'theirs', userId: 'user-2', bookedAt: NOW });
+
+    const list = await service.listForUser(USER_ID).catch(() => undefined);
+
+    expect(list?.map((booking) => booking.id)).toEqual(['mine']);
+    expect(list?.[0]?.event).toEqual({
+      id: event.id,
+      eventCode: 'ROCK-2027',
+      name: 'Rock Night',
+      venue: 'City Arena',
+      category: 'CONCERT',
+      dateTime: new Date('2027-03-01T19:30:00.000Z'),
+    });
+  });
+
+  it('orders newest first by bookedAt', async () => {
+    const { events, bookings, service } = setup();
+    const event = await events.create(eventData());
+    seed(bookings, event.id, {
+      id: 'b',
+      userId: USER_ID,
+      bookedAt: new Date('2026-12-01T00:00:00Z'),
+    });
+    seed(bookings, event.id, {
+      id: 'c',
+      userId: USER_ID,
+      bookedAt: new Date('2026-12-03T00:00:00Z'),
+    });
+    seed(bookings, event.id, {
+      id: 'a',
+      userId: USER_ID,
+      bookedAt: new Date('2026-12-02T00:00:00Z'),
+    });
+
+    const list = await service.listForUser(USER_ID).catch(() => undefined);
+
+    expect(list?.map((booking) => booking.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('orders bookings with the same bookedAt by id ascending', async () => {
+    const { events, bookings, service } = setup();
+    const event = await events.create(eventData());
+    seed(bookings, event.id, { id: 'id-2', userId: USER_ID, bookedAt: NOW });
+    seed(bookings, event.id, { id: 'id-3', userId: USER_ID, bookedAt: NOW });
+    seed(bookings, event.id, { id: 'id-1', userId: USER_ID, bookedAt: NOW });
+
+    const list = await service.listForUser(USER_ID).catch(() => undefined);
+
+    expect(list?.map((booking) => booking.id)).toEqual(['id-1', 'id-2', 'id-3']);
+  });
+
+  it('includes cancelled bookings', async () => {
+    const { events, bookings, service } = setup();
+    const event = await events.create(eventData());
+    seed(bookings, event.id, {
+      id: 'cancelled',
+      userId: USER_ID,
+      bookedAt: NOW,
+      status: BookingStatus.CANCELLED,
+      cancelledAt: NOW,
+    });
+
+    const list = await service.listForUser(USER_ID).catch(() => undefined);
+
+    expect(list).toHaveLength(1);
+    expect(list?.[0]).toMatchObject({ status: 'CANCELLED', cancelledAt: NOW });
+  });
+
+  it('returns an empty list for a user with no bookings', async () => {
+    const { service } = setup();
+
+    const list = await service.listForUser(USER_ID).catch(() => undefined);
+
+    expect(list).toEqual([]);
   });
 });

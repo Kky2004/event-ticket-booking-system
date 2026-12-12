@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { eventNotFoundError, insufficientSeatsError } from '../../../src/errors/domainErrors';
 import type { Booking } from '../../../src/generated/prisma/client';
 import { BookingStatus } from '../../../src/generated/prisma/enums';
-import type { BookingRepository, NewBooking } from '../../../src/repositories/booking.repository';
+import type {
+  BookingRepository,
+  BookingWithEvent,
+  NewBooking,
+} from '../../../src/repositories/booking.repository';
 import type { InMemoryEventRepository } from './inMemoryEventRepository';
 
 /**
@@ -39,5 +43,27 @@ export class InMemoryBookingRepository implements BookingRepository {
     };
     this.bookings.push(booking);
     return Promise.resolve(booking);
+  }
+
+  /**
+   * Same contract as the Prisma version: that user's bookings with event summaries, newest
+   * first by bookedAt, ties by id ascending. Rejects if a booking's event is missing (the
+   * database's Restrict foreign key prevents that for real).
+   */
+  findByUser(userId: string): Promise<BookingWithEvent[]> {
+    const mine: BookingWithEvent[] = [];
+    for (const booking of this.bookings.filter((candidate) => candidate.userId === userId)) {
+      const event = this.events.events.find((candidate) => candidate.id === booking.eventId);
+      if (event === undefined) {
+        return Promise.reject(new Error(`fake: no event with id ${booking.eventId}`));
+      }
+      const { id, eventCode, name, venue, category, dateTime } = event;
+      mine.push({ ...booking, event: { id, eventCode, name, venue, category, dateTime } });
+    }
+    mine.sort(
+      (a, b) =>
+        b.bookedAt.getTime() - a.bookedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+    return Promise.resolve(mine);
   }
 }

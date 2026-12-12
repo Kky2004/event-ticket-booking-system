@@ -4,7 +4,7 @@ import {
   unauthenticatedError,
 } from '../errors/domainErrors';
 import type { Booking, PrismaClient } from '../generated/prisma/client';
-import type { BookingRepository, NewBooking } from './booking.repository';
+import type { BookingRepository, BookingWithEvent, NewBooking } from './booking.repository';
 import { isForeignKeyViolationOn } from './prismaErrors';
 
 /** BookingRepository backed by PostgreSQL through Prisma. */
@@ -43,5 +43,15 @@ export class PrismaBookingRepository implements BookingRepository {
     } catch (error) {
       throw isForeignKeyViolationOn(error, 'Booking_userId_fkey') ? unauthenticatedError() : error;
     }
+  }
+
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @param _userId - Whose bookings to list.
+   * @returns Never resolves successfully yet.
+   */
+  findByUser(_userId: string): Promise<BookingWithEvent[]> {
+    return Promise.reject(new Error('Not implemented'));
   }
 }

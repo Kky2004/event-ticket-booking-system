@@ -7,7 +7,7 @@ import {
 } from '../errors/domainErrors';
 import type { Booking } from '../generated/prisma/client';
 import type { Clock } from '../lib/clock';
-import type { BookingRepository } from '../repositories/booking.repository';
+import type { BookingRepository, BookingWithEvent } from '../repositories/booking.repository';
 import type { EventRepository } from '../repositories/event.repository';
 
 /** Input for booking tickets: who books, which event, and how many tickets. */
@@ -73,6 +73,16 @@ export class BookingService {
       totalPrice: event.ticketPrice.times(tickets),
       bookedAt: now,
     });
+  }
+
+  /**
+   * Not implemented yet (RED stub).
+   *
+   * @param _userId - Whose bookings to list.
+   * @returns Never resolves successfully yet.
+   */
+  listForUser(_userId: string): Promise<BookingWithEvent[]> {
+    return Promise.reject(new Error('Not implemented'));
   }
 }
 
